@@ -1,0 +1,5 @@
+# Terminații de linie LF în repo, indiferent de sistem (Windows/Linux/macOS)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.db binary

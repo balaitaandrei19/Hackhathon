@@ -1,12 +1,18 @@
 {
   "name": "server",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "version": "1.1.0",
+  "description": "QuestMap API (Express + PostgreSQL)",
+  "main": "src/index.js",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/index.js",
-    "dev": "node --disable-warning=ExperimentalWarning --watch --env-file-if-exists=.env src/index.js"
+    "dev": "node --disable-warning=ExperimentalWarning --watch --env-file-if-exists=.env src/index.js",
+    "db:migrate": "node --env-file-if-exists=.env src/migrate.js",
+    "db:reset": "node --env-file-if-exists=.env scripts/reset-db.js",
+    "db:import-sqlite": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/import-sqlite.js"
   },
   "keywords": [],
   "author": "",
@@ -14,7 +20,8 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
     "express": "^5.3.0",
-    "multer": "^2.5.0"
-  },
-  "type": "module"
+    "multer": "^2.5.0",
+    "pg": "^8.23.1",
+    "questmap": "file:.."
+  }
 }

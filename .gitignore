@@ -1,5 +1,17 @@
+# Dependențe (se reinstalează cu npm install)
 node_modules/
+
+# Date locale: vechea bază SQLite și pozele încărcate
 server/data/
 server/uploads/
-client/dist/
+
+# Secrete
 .env
+!.env.example
+
+# Arhive și fișiere de sistem
+*.zip
+.DS_Store
+Thumbs.db
+
+# client/dist NU e ignorat: sursa interfeței lipsește, deci build-ul trebuie păstrat în git.
