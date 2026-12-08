@@ -4,6 +4,14 @@
   "scripts": {
     "install:all": "npm --prefix server install",
     "start": "npm --prefix server start",
-    "dev": "npm --prefix server run dev"
+    "dev": "npm --prefix server run dev",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down",
+    "db:migrate": "npm --prefix server run db:migrate",
+    "db:reset": "npm --prefix server run db:reset",
+    "db:import-sqlite": "npm --prefix server run db:import-sqlite --",
+    "db:psql": "docker compose exec db psql -U questmap -d questmap",
+    "docker:up": "docker compose up -d --build",
+    "docker:logs": "docker compose logs -f app"
   }
 }
