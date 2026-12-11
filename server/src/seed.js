@@ -1,7 +1,18 @@
 // Demo data: fictional events, lineups, quests and ratings.
 // Rulează doar dacă tabela `events` e goală, într-o singură tranzacție.
-import { get, transaction } from "./db.js";
+import fs from "node:fs";
+import path from "node:path";
+import { get, transaction, UPLOAD_DIR } from "./db.js";
 import { refreshHype } from "./hype.js";
+import { audit } from "./audit.js";
+
+// Ilustrație simplă (răsărit peste mulțime) pentru poza demo din coada adminului.
+const SEED_PHOTO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1b4d"/><stop offset=".6" stop-color="#ff7a59"/><stop offset="1" stop-color="#ffd27a"/></linearGradient></defs>
+<rect width="400" height="300" fill="url(#s)"/><circle cx="200" cy="215" r="48" fill="#ffe7a8" opacity=".9"/>
+<path d="M0 240 Q40 205 70 235 T140 230 T210 238 T280 228 T350 236 T400 230 V300 H0Z" fill="#1a1030"/>
+<g fill="#1a1030"><circle cx="60" cy="222" r="9"/><circle cx="118" cy="218" r="10"/><circle cx="262" cy="216" r="9"/><circle cx="330" cy="222" r="10"/></g>
+</svg>`;
 
 const today = new Date().toISOString().slice(0, 10);
 const at = (hhmm, dayOffset = 0) => {
@@ -107,6 +118,55 @@ export async function seedIfEmpty() {
     await subEvent(ev2, "Indie Dev Showcase", "workshop", "Hall B", 44.4761, 26.0633, at("11:00", 5), at("19:00", 5));
     await challenge(ev2, p1, org, "official", null, "Cosplay Squad Photo", "Take a photo with three different cosplayers.",
       "At least three people in costume", 44.4768, 26.0619, 150, 100, "Backstage tour at the Championship", "PixelConCosplay");
+
+    // --- Ce așteaptă decizia adminului (ca panoul /admin să nu fie gol la demo) ---------
+    const fakeRun = { run };
+    const ai = { type: "ai" };
+    const luna = await insertId(
+      `INSERT INTO users (name, role, org_name, requested_role, role_status, role_requested_at)
+       VALUES ('LunaFest Crew', 'attendee', 'LunaFest Events', 'organizer', 'pending', now() - interval '2 hours')`
+    );
+    await audit({ actor: { id: luna, name: "LunaFest Crew", role: "attendee" }, action: "role.requested", targetType: "user", targetId: luna, details: { role: "organizer", org_name: "LunaFest Events" } }, fakeRun);
+    const snack = await insertId(
+      `INSERT INTO users (name, role, org_name, requested_role, role_status, role_requested_at)
+       VALUES ('SnackAttack', 'attendee', 'SnackAttack Foods', 'sponsor', 'pending', now() - interval '40 minutes')`
+    );
+    await audit({ actor: { id: snack, name: "SnackAttack", role: "attendee" }, action: "role.requested", targetType: "user", targetId: snack, details: { role: "sponsor", org_name: "SnackAttack Foods" } }, fakeRun);
+
+    const ev3 = await insertId(
+      `INSERT INTO events (name, kind, description, venue, lat, lng, starts_at, ends_at, emoji, organizer_id, status)
+       VALUES ('Winter Lights Market', 'city', 'Light installations, mulled-wine stalls and a skating rink in the old town.',
+               'Old Town, Bucharest', 44.4313, 26.1003, $1, $2, '❄️', $3, 'pending')`,
+      at("17:00", 10), at("23:00", 12), org
+    );
+    await audit({ actor: { id: org, name: "Pulse Crew", role: "organizer" }, action: "event.requested", targetType: "event", targetId: ev3, eventId: ev3, details: { name: "Winter Lights Market" } }, fakeRun);
+
+    const flagged = await insertId(
+      `INSERT INTO challenges (event_id, creator_id, source, title, description, proof, lat, lng, points, status, moderation)
+       VALUES ($1, $2, 'community', 'Beer Pong Legend', 'Win a round of beer pong at the bar tent.',
+               'People playing beer pong with cups on a table', 44.4724, 26.0828, 40, 'pending_review', $3::jsonb)`,
+      ev, fans[4], JSON.stringify({ decision: "review", category: "alcohol", reason: 'Mock moderator: mentions "beer" — borderline, needs a human decision.', mock: true })
+    );
+    await audit({ actor: ai, action: "challenge.ai_flagged", targetType: "challenge", targetId: flagged, eventId: ev, details: { title: "Beer Pong Legend", category: "alcohol", reason: "Mentions alcohol — borderline, needs a human decision.", mock: true } }, fakeRun);
+
+    const removed = await insertId(
+      `INSERT INTO challenges (event_id, creator_id, source, title, description, proof, lat, lng, points, status, moderation)
+       VALUES ($1, $2, 'community', 'Wristband Heist', 'Steal a VIP wristband from the backstage area.',
+               'A VIP wristband', 44.4716, 26.0803, 60, 'removed', $3::jsonb)`,
+      ev, fans[5], JSON.stringify({ decision: "remove", category: "illegal", reason: 'Mock moderator: mentions "steal", which isn\'t allowed in quests.', mock: true })
+    );
+    await audit({ actor: ai, action: "challenge.ai_removed", targetType: "challenge", targetId: removed, eventId: ev, details: { title: "Wristband Heist", category: "illegal", reason: "Encourages theft.", mock: true } }, fakeRun);
+
+    // O poză „neclară” trimisă la admin: imagine SVG generată, ca să nu depindem de fișiere externe.
+    fs.writeFileSync(path.join(UPLOAD_DIR, "seed-review.svg"), SEED_PHOTO);
+    const sunrise = ids[2];
+    const pendingSub = await insertId(
+      `INSERT INTO submissions (challenge_id, user_id, image_path, image_hash, lat, lng, distance_m, status, confidence, reason, ai_verdict, created_at)
+       VALUES ($1, $2, '/uploads/seed-review.svg', 'seed-review', 44.4690, 26.0790, 12, 'pending_review', 0.55,
+               '⏳ The AI isn''t sure about this one, so an admin will review your photo.', $3::jsonb, now() - interval '15 minutes')`,
+      sunrise.id, fans[0], JSON.stringify({ approved: true, confidence: 0.55, reason: "Sky looks like dawn but no water is visible.", detected: ["sky", "people"], mock: true })
+    );
+    await audit({ actor: ai, action: "submission.ai_flagged", targetType: "submission", targetId: pendingSub, eventId: ev, details: { user: "ana.beats", challenge: "Sunrise Survivor", confidence: 0.55, mock: true } }, fakeRun);
 
     return [[ev, null], [ev, s1], [ev, s2], [ev, s3], [ev, s4], [ev, s5], [ev2, null], [ev2, p1]];
   });

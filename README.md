@@ -7,6 +7,7 @@ Aplicație socială gamificată care transformă orice eveniment live (festivalu
 - După ce apar provocările oficiale, **participanții își pot crea propriile provocări** și le pot distribui pe **TikTok / Instagram**, ca imagine de tip story.
 - Participanții **evaluează evenimentul principal și fiecare sub-eveniment** (artiști, panel-uri, food court). AI-ul agregă recenziile într-un **scor de hype live**.
 - **Generator AI de provocări** pentru organizatori și sponsori.
+- **Panou de admin** (`/admin`): adminul aprobă organizatorii și fiecare festival nou. AI-ul verifică provocările create de participanți și pozele trimise: le aprobă, le trimite la admin sau le elimină. Fiecare acțiune intră într-un **jurnal**. Detalii în [`ADMIN.md`](ADMIN.md).
 
 **Stack:** Node.js + Express 5 · **PostgreSQL 16** · React + Leaflet (build în `client/dist`) · Claude API · Docker Compose
 
@@ -15,6 +16,9 @@ Aplicație socială gamificată care transformă orice eveniment live (festivalu
 | Cale | Ce este |
 |---|---|
 | `server/src/index.js` | API Express: reguli de joc, geofence, verificare AI, clasament, actualizări live (SSE) |
+| `server/src/routes/admin.js`, `portal.js` | API-ul adminului și al portalului pentru organizatori |
+| `server/src/audit.js`, `admin-auth.js` | Jurnalul de acțiuni și autentificarea adminului (parolă + token) |
+| `server/public/admin/` | Pagina `/admin`: panoul adminului și portalul organizatorilor (HTML/CSS/JS, fără build) |
 | `server/src/db.js` | Conexiunea la PostgreSQL (pool `pg`) și helperii `all` / `get` / `run` / `transaction` |
 | `server/src/migrate.js` | Aplică migrațiile SQL la pornire |
 | `server/db/migrations/` | Schema bazei de date, în fișiere `.sql` numerotate |
@@ -24,7 +28,7 @@ Aplicație socială gamificată care transformă orice eveniment live (festivalu
 | `client/dist/` | Interfața web deja construită, servită de server |
 | `docker-compose.yml`, `Dockerfile` | PostgreSQL și aplicația în containere |
 
-> ℹ️ Codul sursă al interfeței (`client/src/`) nu e în repo, doar build-ul ei (`client/dist/`). Aplicația funcționează complet, dar ca să modifici interfața e nevoie de sursa clientului.
+> ℹ️ Codul sursă al interfeței (`client/src/`) nu e în repo, doar build-ul ei (`client/dist/`). Aplicația funcționează complet, dar ca să modifici interfața e nevoie de sursa clientului. În build am făcut două mici modificări direct în fișiere: textele „⏳ Waiting for admin review” și „⏳ in review”, plus stilul lor. Dacă reconstruiești clientul din sursă, trebuie refăcute.
 
 ## Rulare
 
@@ -38,7 +42,7 @@ Aplicație socială gamificată care transformă orice eveniment live (festivalu
 Din folderul `Hackhathon/`:
 
 ```bash
-cp server/.env.example server/.env   # o singură dată
+cp server/.env.example server/.env   # o singură dată (setează și ADMIN_PASSWORD)
 npm run install:all                  # instalează dependențele serverului (inclusiv driverul pg)
 npm run db:up                        # pornește PostgreSQL în Docker
 npm run dev                          # pornește serverul și îl repornește la fiecare modificare
@@ -103,6 +107,7 @@ DATABASE_URL=postgres://utilizator:parola@host:5432/baza?sslmode=require
 | `submissions` | Pozele trimise: hash (pentru duplicate), distanță, verdict, puncte |
 | `ratings` | Stele și comentarii (o singură evaluare per utilizator per țintă) |
 | `hype` | Scorul de hype calculat, cu rezumatul și temele AI (`themes` e `JSONB`) |
+| `audit_log` | Jurnalul: cine (utilizator, AI, admin, sistem) a făcut ce, când și de ce |
 | `schema_migrations` | Ce migrații s-au aplicat |
 
 ### Cum schimbi schema
@@ -140,7 +145,8 @@ Deschide http://localhost:3001 în browser.
 | Respingere pentru poză duplicată | Trimite aceeași poză la altă provocare. |
 | Rating și scor de hype | *Hype* → *Rate* → dă stele și scrie un comentariu. |
 | Provocare proprie | **＋** → atinge harta → *Ideas* (AI) → alege o idee → *Publish*. |
-| Organizator sau sponsor | Ieși din cont (butonul cu numele tău) și intră ca `Pulse Crew` sau `FizzUp`. |
+| Organizator sau sponsor | Ieși din cont (butonul cu numele tău) și intră ca `Pulse Crew` sau `FizzUp`. Un cont nou care alege „Organizer” rămâne participant până îl aprobă adminul. |
+| Admin și moderare | http://localhost:3001/admin → `admin` / parola din `server/.env` (în dezvoltare, implicit `admin`). Pașii completi sunt în [`ADMIN.md`](ADMIN.md). |
 | Actualizări live | Două ferestre cu conturi diferite (una în modul incognito): rezolvi o provocare într-una și vezi notificarea în cealaltă. |
 | Datele chiar sunt în PostgreSQL | `npm run db:psql`, apoi `SELECT name, points_awarded FROM submissions JOIN users u ON u.id = user_id;` |
 | Starea serverului | http://localhost:3001/api/health → `{"ok":true,"db":"up"}` |
@@ -169,7 +175,7 @@ Modelul implicit este `claude-opus-5-5` (se poate schimba cu `CLAUDE_MODEL`).
 
 ## Limitări cunoscute (prototip de hackathon)
 
-- Autentificarea se face doar cu un nume, fără parolă.
+- Autentificarea se face doar cu un nume, fără parolă (excepție: adminul, care are parolă).
 - Locația GPS poate fi falsificată. E nevoie de verificări suplimentare (EXIF, beacon-uri) pentru uz real.
 - Pozele se salvează pe disc (`server/uploads`, respectiv volumul Docker `uploads`), nu într-un serviciu de stocare.
 - Parola bazei de date din `docker-compose.yml` (`questmap`) e doar pentru dezvoltare locală.

@@ -4,13 +4,15 @@ import { pool, transaction, waitForDb } from "../src/db.js";
 import { migrate } from "../src/migrate.js";
 import { seedIfEmpty } from "../src/seed.js";
 import { cancelPendingHype } from "../src/hype.js";
+import { ensureAdminAccount } from "../src/admin-auth.js";
 
 try {
   await waitForDb();
   await transaction(({ run }) =>
-    run(`DROP TABLE IF EXISTS hype, ratings, submissions, challenges, sub_events, events, users, schema_migrations CASCADE`)
+    run(`DROP TABLE IF EXISTS audit_log, hype, ratings, submissions, challenges, sub_events, events, users, schema_migrations CASCADE`)
   );
   await migrate();
+  await ensureAdminAccount();
   await seedIfEmpty();
   cancelPendingHype(); // nu așteptăm trecerea AI programată de seed; o face serverul la nevoie
   console.log("Baza de date a fost resetată la datele demo.");

@@ -1,0 +1,83 @@
+// Helperi folosiți de mai multe rute (aplicația principală, portalul organizatorilor, adminul).
+import { all, get } from "./db.js";
+
+export const httpError = (status, message, extra = {}) => Object.assign(new Error(message), { status, extra });
+
+/** Id numeric din URL; altfel 404 (Postgres ar da eroare pe un id ca „abc”). */
+export function intId(value, notFound = "Not found") {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n <= 0 || n > 2147483647) throw httpError(404, notFound);
+  return n;
+}
+
+/** Hackathon-grade auth: the client sends the id it got from /api/login. */
+export async function currentUser(req, { required = true } = {}) {
+  const id = Number(req.get("x-user-id"));
+  const user = Number.isInteger(id) && id > 0 && id <= 2147483647
+    ? await get("SELECT * FROM users WHERE id = $1", id)
+    : null;
+  if (!user && required) throw httpError(401, "Log in first");
+  return user;
+}
+
+/** Organizator sau sponsor aprobat de admin (rolul se schimbă doar la aprobare). */
+export const isStaff = (u) => !!u && (u.role === "organizer" || u.role === "sponsor");
+
+export function haversine(lat1, lng1, lat2, lng2) {
+  const R = 6371000, toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1), dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+export async function userPoints(userId, eventId) {
+  const row = eventId
+    ? await get(
+        `SELECT COALESCE(SUM(s.points_awarded), 0) AS p
+         FROM submissions s JOIN challenges c ON c.id = s.challenge_id
+         WHERE s.user_id = $1 AND c.event_id = $2`, userId, eventId)
+    : await get("SELECT COALESCE(SUM(points_awarded), 0) AS p FROM submissions WHERE user_id = $1", userId);
+  return row.p;
+}
+
+export function leaderboard(eventId, limit = 20) {
+  return all(
+    `SELECT u.id, u.name, SUM(s.points_awarded) AS points, COUNT(*) AS quests
+     FROM submissions s JOIN challenges c ON c.id = s.challenge_id JOIN users u ON u.id = s.user_id
+     WHERE c.event_id = $1 AND s.status = 'approved'
+     GROUP BY u.id ORDER BY points DESC, MIN(s.created_at) ASC LIMIT $2`,
+    eventId, limit
+  );
+}
+
+/**
+ * Provocări + statistici într-o singură interogare:
+ * `completions` = câte rezolvări aprobate, `my_status` = starea utilizatorului curent ($2).
+ */
+export const CHALLENGE_COLUMNS = `c.*,
+  (SELECT COUNT(*) FROM submissions s WHERE s.challenge_id = c.id AND s.status = 'approved') AS completions,
+  (SELECT s.status FROM submissions s WHERE s.challenge_id = c.id AND s.user_id = $2
+     ORDER BY (s.status = 'approved') DESC, (s.status = 'pending_review') DESC LIMIT 1) AS my_status`;
+
+export const challengeWithStats = (challengeId, userId) =>
+  get(`SELECT ${CHALLENGE_COLUMNS} FROM challenges c WHERE c.id = $1`, challengeId, userId ?? null);
+
+/** Validează câmpurile unui festival trimis de organizator sau de admin. */
+export function parseEventBody(b) {
+  const name = String(b.name || "").trim().slice(0, 80);
+  const lat = Number(b.lat), lng = Number(b.lng);
+  if (!name) throw httpError(400, "Festival name is required");
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
+    throw httpError(400, "Pick the festival location on the map");
+  const kinds = ["festival", "concert", "convention", "city"];
+  return {
+    name,
+    kind: kinds.includes(b.kind) ? b.kind : "festival",
+    description: String(b.description || "").slice(0, 600),
+    venue: String(b.venue || "").slice(0, 120),
+    lat, lng,
+    starts_at: b.starts_at || null,
+    ends_at: b.ends_at || null,
+    emoji: String(b.emoji || "🎪").slice(0, 8),
+  };
+}
