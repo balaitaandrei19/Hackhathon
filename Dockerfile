@@ -10,6 +10,7 @@ RUN npm --prefix server ci --omit=dev
 COPY server/src server/src
 COPY server/db server/db
 COPY server/scripts server/scripts
+COPY server/public server/public
 COPY client/dist client/dist
 
 RUN mkdir -p server/uploads && chown -R node:node server/uploads

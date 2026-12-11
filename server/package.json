@@ -21,7 +21,6 @@
     "@anthropic-ai/sdk": "^1.18.0",
     "express": "^5.3.0",
     "multer": "^2.5.0",
-    "pg": "^8.23.1",
-    "questmap": "file:.."
+    "pg": "^8.23.1"
   }
 }

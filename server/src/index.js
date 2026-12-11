@@ -6,13 +6,22 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { all, get, run, pool, waitForDb, redact, DATABASE_URL, UPLOAD_DIR } from "./db.js";
 import { migrate } from "./migrate.js";
-import { aiEnabled, verifySubmission, generateQuests } from "./ai.js";
+import { aiEnabled, verifySubmission, generateQuests, moderateChallenge } from "./ai.js";
 import { refreshHype, eventHype, targetKey, hypeRow, cancelPendingHype } from "./hype.js";
 import { subscribe, broadcast } from "./live.js";
 import { seedIfEmpty } from "./seed.js";
+import { audit, AI_ACTOR, SYSTEM_ACTOR } from "./audit.js";
+import {
+  httpError, intId, currentUser, isStaff, haversine, userPoints, leaderboard,
+  CHALLENGE_COLUMNS, challengeWithStats, parseEventBody,
+} from "./lib.js";
+import { ADMIN_USER, adminLoginEnabled, usingDefaultPassword, ensureAdminAccount } from "./admin-auth.js";
+import adminRoutes from "./routes/admin.js";
+import portalRoutes from "./routes/portal.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
+app.set("trust proxy", 1); // IP-ul real în spatele Render/Docker (pentru limita de login a adminului)
 app.use(express.json({ limit: "1mb" }));
 app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "1h" }));
 
@@ -22,78 +31,43 @@ const upload = multer({
   fileFilter: (_req, file, cb) => cb(null, /^image\/(jpeg|png|webp|gif)$/.test(file.mimetype)),
 });
 
-// ---- helpers ---------------------------------------------------------------
-// Express 5 prinde singur erorile din handler-ele async, deci nu mai e nevoie de un wrapper.
-const httpError = (status, message) => Object.assign(new Error(message), { status });
+/** Sub acest prag de încredere, AI-ul nu decide singur: poza merge la admin. */
+const REVIEW_CONFIDENCE = Number(process.env.REVIEW_CONFIDENCE || 0.7);
 
-/** Id numeric din URL; altfel 404 (Postgres ar da eroare pe un id ca „abc”). */
-function intId(value, notFound = "Not found") {
-  const n = Number(value);
-  if (!Number.isInteger(n) || n <= 0 || n > 2147483647) throw httpError(404, notFound);
-  return n;
+/** Festival vizibil în aplicație: aprobat. Proprietarul îl vede și cât e în așteptare. */
+async function visibleEvent(id, user) {
+  const e = await get("SELECT * FROM events WHERE id = $1", intId(id, "Event not found"));
+  if (!e || (e.status !== "approved" && e.organizer_id !== user?.id)) throw httpError(404, "Event not found");
+  return e;
 }
-
-/** Hackathon-grade auth: the client sends the id it got from /api/login. */
-async function currentUser(req, { required = true } = {}) {
-  const id = Number(req.get("x-user-id"));
-  const user = Number.isInteger(id) && id > 0 && id <= 2147483647
-    ? await get("SELECT * FROM users WHERE id = $1", id)
-    : null;
-  if (!user && required) throw httpError(401, "Log in first");
-  return user;
-}
-const isStaff = (u) => u && (u.role === "organizer" || u.role === "sponsor");
-
-function haversine(lat1, lng1, lat2, lng2) {
-  const R = 6371000, toRad = (d) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1), dLng = toRad(lng2 - lng1);
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(a));
-}
-
-async function userPoints(userId, eventId) {
-  const row = eventId
-    ? await get(
-        `SELECT COALESCE(SUM(s.points_awarded), 0) AS p
-         FROM submissions s JOIN challenges c ON c.id = s.challenge_id
-         WHERE s.user_id = $1 AND c.event_id = $2`, userId, eventId)
-    : await get("SELECT COALESCE(SUM(points_awarded), 0) AS p FROM submissions WHERE user_id = $1", userId);
-  return row.p;
-}
-
-function leaderboard(eventId, limit = 20) {
-  return all(
-    `SELECT u.id, u.name, SUM(s.points_awarded) AS points, COUNT(*) AS quests
-     FROM submissions s JOIN challenges c ON c.id = s.challenge_id JOIN users u ON u.id = s.user_id
-     WHERE c.event_id = $1 AND s.status = 'approved'
-     GROUP BY u.id ORDER BY points DESC, MIN(s.created_at) ASC LIMIT $2`,
-    eventId, limit
-  );
-}
-
-/**
- * Provocări + statistici într-o singură interogare:
- * `completions` = câte rezolvări aprobate, `my_status` = starea utilizatorului curent.
- */
-const CHALLENGE_COLUMNS = `c.*,
-  (SELECT COUNT(*) FROM submissions s WHERE s.challenge_id = c.id AND s.status = 'approved') AS completions,
-  (SELECT s.status FROM submissions s WHERE s.challenge_id = c.id AND s.user_id = $2
-     ORDER BY (s.status = 'approved') DESC LIMIT 1) AS my_status`;
-
-const challengeWithStats = (challengeId, userId) =>
-  get(`SELECT ${CHALLENGE_COLUMNS} FROM challenges c WHERE c.id = $1`, challengeId, userId ?? null);
 
 // ---- auth ------------------------------------------------------------------
 app.post("/api/login", async (req, res) => {
   const name = String(req.body.name || "").trim().slice(0, 32);
-  const role = ["attendee", "organizer", "sponsor"].includes(req.body.role) ? req.body.role : "attendee";
   if (!name) throw httpError(400, "Pick a name");
-  // ON CONFLICT: dacă numele există deja, nu se creează un al doilea cont (sigur și la cereri simultane).
-  await run(
-    "INSERT INTO users (name, role, org_name) VALUES ($1, $2, $3) ON CONFLICT (name) DO NOTHING",
-    name, role, req.body.org_name || null
-  );
-  res.json(await get("SELECT * FROM users WHERE name = $1", name));
+  if (name.toLowerCase() === ADMIN_USER.toLowerCase()) throw httpError(403, "Admin accounts sign in at /admin");
+  const wanted = ["organizer", "sponsor"].includes(req.body.role) ? req.body.role : null;
+  const orgName = String(req.body.org_name || "").trim().slice(0, 60) || null;
+
+  // Conturile noi pornesc mereu ca participant. Cine alege „organizer” sau „sponsor”
+  // trimite o cerere, iar rolul se schimbă doar după aprobarea adminului.
+  const created = (await run(
+    "INSERT INTO users (name, role, org_name) VALUES ($1, 'attendee', $2) ON CONFLICT (name) DO NOTHING RETURNING *",
+    name, orgName
+  )).rows[0];
+  let user = created || (await get("SELECT * FROM users WHERE name = $1", name));
+  if (user.role === "admin") throw httpError(403, "Admin accounts sign in at /admin");
+  if (created) await audit({ actor: user, action: "user.created", targetType: "user", targetId: user.id });
+
+  if (wanted && user.role === "attendee" && user.role_status !== "pending") {
+    user = (await run(
+      `UPDATE users SET requested_role = $1, role_status = 'pending', role_note = NULL, role_requested_at = now(),
+         org_name = COALESCE($2, org_name)
+       WHERE id = $3 RETURNING *`, wanted, orgName, user.id
+    )).rows[0];
+    await audit({ actor: user, action: "role.requested", targetType: "user", targetId: user.id, details: { role: wanted, org_name: user.org_name } });
+  }
+  res.json(user);
 });
 
 app.get("/api/me", async (req, res) => {
@@ -124,20 +98,19 @@ app.get("/api/health", async (_req, res) => {
 // ---- events ----------------------------------------------------------------
 app.get("/api/events", async (_req, res) => {
   const events = await all(
-    `SELECT e.*, (SELECT COUNT(*) FROM challenges c WHERE c.event_id = e.id) AS challenge_count
-     FROM events e ORDER BY e.starts_at NULLS FIRST, e.id`
+    `SELECT e.*, (SELECT COUNT(*) FROM challenges c WHERE c.event_id = e.id AND c.status = 'approved') AS challenge_count
+     FROM events e WHERE e.status = 'approved' ORDER BY e.starts_at NULLS FIRST, e.id`
   );
   res.json(await Promise.all(events.map(async (e) => ({ ...e, hype: await hypeRow(targetKey(e.id)) }))));
 });
 
 app.get("/api/events/:id", async (req, res) => {
   const user = await currentUser(req, { required: false });
-  const e = await get("SELECT * FROM events WHERE id = $1", intId(req.params.id, "Event not found"));
-  if (!e) throw httpError(404, "Event not found");
+  const e = await visibleEvent(req.params.id, user);
   const [subEvents, challenges, ratings, hype, board, myPoints] = await Promise.all([
     all("SELECT * FROM sub_events WHERE event_id = $1 ORDER BY starts_at NULLS FIRST, id", e.id),
     all(
-      `SELECT ${CHALLENGE_COLUMNS} FROM challenges c WHERE c.event_id = $1
+      `SELECT ${CHALLENGE_COLUMNS} FROM challenges c WHERE c.event_id = $1 AND c.status = 'approved'
        ORDER BY c.source != 'official', c.source != 'sponsor', c.created_at DESC`,
       e.id, user?.id ?? null
     ),
@@ -159,41 +132,41 @@ app.get("/api/events/:id", async (req, res) => {
   });
 });
 
+/** Organizatorii aprobați cer un festival nou; apare în aplicație după aprobarea adminului. */
 app.post("/api/events", async (req, res) => {
   const u = await currentUser(req);
-  if (!isStaff(u)) throw httpError(403, "Only organizers can create events");
-  const { name, kind = "festival", description = "", venue = "", lat, lng, starts_at, ends_at, emoji = "🎪" } = req.body;
-  if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) throw httpError(400, "name, lat, lng required");
+  if (u.role !== "organizer") throw httpError(403, "Only approved organizers can request a festival");
+  const f = parseEventBody(req.body);
   const { rows } = await run(
-    `INSERT INTO events (name, kind, description, venue, lat, lng, starts_at, ends_at, emoji, organizer_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
-    name, kind, description, venue, lat, lng, starts_at || null, ends_at || null, emoji, u.id
+    `INSERT INTO events (name, kind, description, venue, lat, lng, starts_at, ends_at, emoji, organizer_id, status)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending') RETURNING *`,
+    f.name, f.kind, f.description, f.venue, f.lat, f.lng, f.starts_at, f.ends_at, f.emoji, u.id
   );
-  await refreshHype(rows[0].id, null);
+  await audit({ actor: u, action: "event.requested", targetType: "event", targetId: rows[0].id, eventId: rows[0].id, details: { name: f.name } });
   res.json(rows[0]);
 });
 
 app.post("/api/events/:id/sub-events", async (req, res) => {
   const u = await currentUser(req);
-  if (!isStaff(u)) throw httpError(403, "Only organizers can add sub-events");
-  const eventId = intId(req.params.id, "Event not found");
-  if (!(await get("SELECT 1 FROM events WHERE id = $1", eventId))) throw httpError(404, "Event not found");
+  const e = await get("SELECT * FROM events WHERE id = $1", intId(req.params.id, "Event not found"));
+  if (!e) throw httpError(404, "Event not found");
+  if (!isStaff(u) || e.organizer_id !== u.id) throw httpError(403, "Only the festival's organizer can add sub-events");
   const { name, kind = "artist", location_name = "", lat = null, lng = null, starts_at = null, ends_at = null } = req.body;
   if (!name) throw httpError(400, "name required");
   const { rows } = await run(
     `INSERT INTO sub_events (event_id, name, kind, location_name, lat, lng, starts_at, ends_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-    eventId, name, kind, location_name, lat, lng, starts_at, ends_at
+    e.id, String(name).slice(0, 80), kind, location_name, lat, lng, starts_at || null, ends_at || null
   );
+  await audit({ actor: u, action: "subevent.created", targetType: "event", targetId: e.id, eventId: e.id, details: { name: rows[0].name } });
   res.json(rows[0]);
 });
 
 // ---- challenges -------------------------------------------------------------
 app.post("/api/events/:id/challenges", async (req, res) => {
   const u = await currentUser(req);
-  const eventId = intId(req.params.id, "Event not found");
-  const e = await get("SELECT * FROM events WHERE id = $1", eventId);
-  if (!e) throw httpError(404, "Event not found");
+  const e = await visibleEvent(req.params.id, u);
+  if (e.status !== "approved") throw httpError(409, "This festival is still waiting for admin approval");
   const b = req.body;
   if (!b.title || !b.description || !b.proof) throw httpError(400, "title, description and proof are required");
   if (!Number.isFinite(b.lat) || !Number.isFinite(b.lng)) throw httpError(400, "Pick a spot on the map");
@@ -205,11 +178,11 @@ app.post("/api/events/:id/challenges", async (req, res) => {
   } else {
     // Organizers seed the map first: community quests unlock once official ones exist.
     const official = (await get(
-      "SELECT COUNT(*) AS n FROM challenges WHERE event_id = $1 AND source IN ('official', 'sponsor', 'ai')", eventId
+      "SELECT COUNT(*) AS n FROM challenges WHERE event_id = $1 AND status = 'approved' AND source IN ('official', 'sponsor', 'ai')", e.id
     )).n;
     if (!official) throw httpError(409, "Community quests unlock after the organizers publish the first official challenges");
     const mine = (await get(
-      "SELECT COUNT(*) AS n FROM challenges WHERE event_id = $1 AND creator_id = $2 AND source = 'community'", eventId, u.id
+      "SELECT COUNT(*) AS n FROM challenges WHERE event_id = $1 AND creator_id = $2 AND source = 'community' AND status != 'removed'", e.id, u.id
     )).n;
     if (mine >= 5) throw httpError(429, "You can create up to 5 community quests per event");
     source = "community";
@@ -218,41 +191,86 @@ app.post("/api/events/:id/challenges", async (req, res) => {
 
   // Un sub-eveniment trimis de client trebuie să aparțină acestui eveniment.
   let subEventId = b.sub_event_id ? Number(b.sub_event_id) : null;
-  if (subEventId && !(await get("SELECT 1 FROM sub_events WHERE id = $1 AND event_id = $2", subEventId, eventId))) {
+  if (subEventId && !(await get("SELECT 1 FROM sub_events WHERE id = $1 AND event_id = $2", subEventId, e.id))) {
     subEventId = null;
   }
 
+  // Provocările organizatorilor și sponsorilor (conturi aprobate de admin) se publică direct.
+  // Cele ale participanților pornesc ascunse și trec întâi prin moderarea AI.
+  const initialStatus = source === "community" ? "pending_review" : "approved";
   const { rows } = await run(
-    `INSERT INTO challenges (event_id, sub_event_id, creator_id, source, sponsor_name, title, description, proof, lat, lng, radius_m, points, reward, hashtag)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
-    eventId, subEventId, u.id, source,
+    `INSERT INTO challenges (event_id, sub_event_id, creator_id, source, sponsor_name, title, description, proof, lat, lng, radius_m, points, reward, hashtag, status)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
+    e.id, subEventId, u.id, source,
     source === "sponsor" ? b.sponsor_name || u.org_name || u.name : b.sponsor_name || null,
     String(b.title).slice(0, 80), String(b.description).slice(0, 400), String(b.proof).slice(0, 300),
     b.lat, b.lng, Math.max(30, Math.min(2000, Number(b.radius_m) || 150)), points,
     isStaff(u) ? b.reward || null : null,
-    String(b.hashtag || "").replace(/[^\w]/g, "").slice(0, 40) || null
+    String(b.hashtag || "").replace(/[^\w]/g, "").slice(0, 40) || null,
+    initialStatus
   );
-  const c = await challengeWithStats(rows[0].id, u.id);
-  broadcast(eventId, "challenge", c);
+  const created = rows[0];
+  await audit({ actor: u, action: "challenge.created", targetType: "challenge", targetId: created.id, eventId: e.id, details: { title: created.title, source } });
+
+  if (source === "community") {
+    const verdict = await moderate(created, e);
+    if (verdict.decision === "review") {
+      throw httpError(409, `⏳ ${verdict.user_message || "An admin will check your quest before it goes live."}`, {
+        status: "pending_review", challenge_id: created.id,
+      });
+    }
+    if (verdict.decision === "remove") {
+      throw httpError(422, `🚫 ${verdict.user_message || "This quest can't be published."}`, {
+        status: "removed", challenge_id: created.id, category: verdict.category,
+      });
+    }
+  }
+  const c = await challengeWithStats(created.id, u.id);
+  broadcast(e.id, "challenge", c);
   res.json(c);
 });
+
+/**
+ * Moderarea AI a unei provocări noi: approve → publicată, review → coada adminului, remove → ascunsă.
+ * Răspunsurile pentru „review” și „remove” sunt erori (409 / 422), pentru că interfața existentă
+ * tratează orice răspuns de succes ca „provocarea e pe hartă”; mesajul apare în formular.
+ */
+async function moderate(challenge, event) {
+  let verdict;
+  try {
+    verdict = await moderateChallenge({ challenge, event });
+  } catch (err) {
+    console.error("moderation failed:", err.message);
+    verdict = { decision: "review", category: "other", reason: `AI unavailable (${err.message}) — needs a human decision.`, user_message: "An admin will check your quest before it goes live." };
+  }
+  const status = { approve: "approved", review: "pending_review", remove: "removed" }[verdict.decision] || "pending_review";
+  await run("UPDATE challenges SET status = $1, moderation = $2::jsonb WHERE id = $3", status, JSON.stringify(verdict), challenge.id);
+  await audit({
+    actor: AI_ACTOR,
+    action: { approved: "challenge.ai_approved", pending_review: "challenge.ai_flagged", removed: "challenge.ai_removed" }[status],
+    targetType: "challenge", targetId: challenge.id, eventId: event.id,
+    details: { title: challenge.title, category: verdict.category, reason: verdict.reason, mock: !!verdict.mock },
+  });
+  return verdict;
+}
 
 app.delete("/api/challenges/:id", async (req, res) => {
   const u = await currentUser(req);
   const c = await get("SELECT * FROM challenges WHERE id = $1", intId(req.params.id));
   if (!c) throw httpError(404, "Not found");
-  if (c.creator_id !== u.id && u.role !== "organizer") throw httpError(403, "Not yours");
+  const owner = await get("SELECT organizer_id FROM events WHERE id = $1", c.event_id);
+  if (c.creator_id !== u.id && !(u.role === "organizer" && owner?.organizer_id === u.id)) throw httpError(403, "Not yours");
   await run("DELETE FROM challenges WHERE id = $1", c.id);
+  await audit({ actor: u, action: "challenge.deleted", targetType: "challenge", targetId: c.id, eventId: c.event_id, details: { title: c.title } });
   broadcast(c.event_id, "challenge_removed", { id: c.id });
   res.json({ ok: true });
 });
 
 app.post("/api/events/:id/generate-quests", async (req, res) => {
   const u = await currentUser(req);
-  const e = await get("SELECT * FROM events WHERE id = $1", intId(req.params.id, "Event not found"));
-  if (!e) throw httpError(404, "Event not found");
+  const e = await visibleEvent(req.params.id, u);
   const subEvents = await all("SELECT * FROM sub_events WHERE event_id = $1", e.id);
-  const existing = await all("SELECT title FROM challenges WHERE event_id = $1", e.id);
+  const existing = await all("SELECT title FROM challenges WHERE event_id = $1 AND status != 'removed'", e.id);
   const count = Math.max(1, Math.min(6, Number(req.body.count) || 4));
   const quests = await generateQuests({
     event: e, subEvents, existing, theme: String(req.body.theme || "").slice(0, 300), count,
@@ -276,11 +294,18 @@ app.post("/api/events/:id/generate-quests", async (req, res) => {
 // ---- submissions (geo + AI visual verification) ------------------------------
 app.post("/api/challenges/:id/submit", upload.single("photo"), async (req, res) => {
   const u = await currentUser(req);
-  const c = await get("SELECT * FROM challenges WHERE id = $1", intId(req.params.id, "Challenge not found"));
+  const c = await get(
+    `SELECT c.* FROM challenges c JOIN events e ON e.id = c.event_id
+     WHERE c.id = $1 AND c.status = 'approved' AND e.status = 'approved'`,
+    intId(req.params.id, "Challenge not found")
+  );
   if (!c) throw httpError(404, "Challenge not found");
   if (!req.file) throw httpError(400, "Attach a photo (jpeg, png, webp or gif, max 8 MB)");
-  if (await get("SELECT 1 FROM submissions WHERE challenge_id = $1 AND user_id = $2 AND status = 'approved'", c.id, u.id))
-    throw httpError(409, "You already completed this quest");
+  const previous = await get(
+    "SELECT status FROM submissions WHERE challenge_id = $1 AND user_id = $2 AND status IN ('approved', 'pending_review') LIMIT 1", c.id, u.id
+  );
+  if (previous?.status === "approved") throw httpError(409, "You already completed this quest");
+  if (previous) throw httpError(409, "⏳ Your photo for this quest is waiting for an admin — hang tight!");
   if (c.creator_id === u.id && c.source === "community") throw httpError(403, "You can't complete your own quest");
 
   const lat = Number(req.body.lat), lng = Number(req.body.lng);
@@ -289,55 +314,77 @@ app.post("/api/challenges/:id/submit", upload.single("photo"), async (req, res) 
   const distance = haversine(lat, lng, c.lat, c.lng);
 
   const hash = crypto.createHash("sha256").update(req.file.buffer).digest("hex");
-  const dup = await get("SELECT user_id FROM submissions WHERE image_hash = $1 AND status = 'approved' LIMIT 1", hash);
+  const dup = await get(
+    "SELECT user_id FROM submissions WHERE image_hash = $1 AND status IN ('approved', 'pending_review') LIMIT 1", hash
+  );
 
   const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" }[req.file.mimetype];
   const file = `${hash.slice(0, 20)}.${ext}`;
   fs.writeFileSync(path.join(UPLOAD_DIR, file), req.file.buffer);
 
-  let verdict;
+  // status: 'approved' | 'rejected' | 'pending_review' ; actor: cine a luat decizia (pentru jurnal)
+  let status, reason, confidence = null, detected = [], aiVerdict = null, actor = AI_ACTOR, mock = false;
   if (distance > c.radius_m + accuracy) {
-    verdict = { approved: false, confidence: 1, reason: `You're ${Math.round(distance)} m away — get within ${c.radius_m} m of the quest pin.` };
+    status = "rejected"; actor = SYSTEM_ACTOR; confidence = 1;
+    reason = `You're ${Math.round(distance)} m away — get within ${c.radius_m} m of the quest pin.`;
   } else if (dup) {
-    verdict = { approved: false, confidence: 1, reason: "This exact photo was already used for a quest. Snap a fresh one!" };
+    status = "rejected"; actor = SYSTEM_ACTOR; confidence = 1;
+    reason = "This exact photo was already used for a quest. Snap a fresh one!";
   } else {
     const e = await get("SELECT * FROM events WHERE id = $1", c.event_id);
     try {
-      verdict = await verifySubmission({ challenge: c, event: e, imageBuffer: req.file.buffer, mediaType: req.file.mimetype });
+      aiVerdict = await verifySubmission({ challenge: c, event: e, imageBuffer: req.file.buffer, mediaType: req.file.mimetype });
+      confidence = aiVerdict.confidence ?? null;
+      detected = aiVerdict.detected || [];
+      mock = !!aiVerdict.mock;
+      if ((confidence ?? 1) < REVIEW_CONFIDENCE) {
+        status = "pending_review";
+        reason = "⏳ The AI isn't sure about this one, so an admin will review your photo. Points arrive once it's approved.";
+      } else {
+        status = aiVerdict.approved ? "approved" : "rejected";
+        reason = aiVerdict.reason;
+      }
     } catch (err) {
       console.error("verification failed:", err.message);
-      throw httpError(502, "The AI verifier is unavailable right now. Try again in a moment.");
+      status = "pending_review";
+      aiVerdict = { error: err.message };
+      reason = "⏳ The AI verifier is busy, so an admin will review your photo. Points arrive once it's approved.";
     }
   }
-  const approved = !!verdict.approved && (verdict.confidence ?? 1) >= 0.5;
-  const pts = approved ? c.points : 0;
+  const pts = status === "approved" ? c.points : 0;
   const { rows } = await run(
-    `INSERT INTO submissions (challenge_id, user_id, image_path, image_hash, lat, lng, distance_m, status, confidence, reason, points_awarded)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-    c.id, u.id, `/uploads/${file}`, hash, lat, lng, distance, approved ? "approved" : "rejected",
-    verdict.confidence ?? null, verdict.reason, pts
+    `INSERT INTO submissions (challenge_id, user_id, image_path, image_hash, lat, lng, distance_m, status, confidence, reason, points_awarded, ai_verdict)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb) RETURNING id`,
+    c.id, u.id, `/uploads/${file}`, hash, lat, lng, distance, status, confidence, reason, pts, aiVerdict && JSON.stringify(aiVerdict)
   );
-  if (approved) {
+  await audit({
+    actor,
+    action: { approved: "submission.approved", rejected: "submission.rejected", pending_review: "submission.ai_flagged" }[status],
+    targetType: "submission", targetId: rows[0].id, eventId: c.event_id,
+    details: { user: u.name, challenge: c.title, confidence, reason: aiVerdict?.reason || reason, distance_m: Math.round(distance), mock },
+  });
+  if (status === "approved") {
     broadcast(c.event_id, "leaderboard", await leaderboard(c.event_id));
     broadcast(c.event_id, "activity", { user: u.name, challenge: c.title, points: pts, image: `/uploads/${file}`, at: new Date().toISOString() });
   }
   res.json({
     id: rows[0].id,
-    status: approved ? "approved" : "rejected",
+    status,
     points: pts,
-    reward: approved ? c.reward : null,
-    reason: verdict.reason,
-    confidence: verdict.confidence,
-    detected: verdict.detected || [],
+    reward: status === "approved" ? c.reward : null,
+    reason,
+    confidence,
+    detected,
     distance_m: Math.round(distance),
     image: `/uploads/${file}`,
-    mock: !!verdict.mock,
+    mock,
   });
 });
 
-app.get("/api/events/:id/leaderboard", async (req, res) =>
-  res.json(await leaderboard(intId(req.params.id, "Event not found"), 50))
-);
+app.get("/api/events/:id/leaderboard", async (req, res) => {
+  const e = await visibleEvent(req.params.id, null);
+  res.json(await leaderboard(e.id, 50));
+});
 
 app.get("/api/events/:id/feed", async (req, res) => {
   res.json(await all(
@@ -351,21 +398,20 @@ app.get("/api/events/:id/feed", async (req, res) => {
 // ---- ratings & hype ---------------------------------------------------------
 app.post("/api/events/:id/ratings", async (req, res) => {
   const u = await currentUser(req);
-  const eventId = intId(req.params.id, "Event not found");
-  if (!(await get("SELECT 1 FROM events WHERE id = $1", eventId))) throw httpError(404, "Event not found");
+  const e = await visibleEvent(req.params.id, null);
   const subId = req.body.sub_event_id ? Number(req.body.sub_event_id) : null;
-  if (subId && !(await get("SELECT 1 FROM sub_events WHERE id = $1 AND event_id = $2", subId, eventId)))
+  if (subId && !(await get("SELECT 1 FROM sub_events WHERE id = $1 AND event_id = $2", subId, e.id)))
     throw httpError(404, "Unknown sub-event");
   const stars = Math.round(Number(req.body.stars));
   if (!(stars >= 1 && stars <= 5)) throw httpError(400, "stars must be 1-5");
   const comment = String(req.body.comment || "").trim().slice(0, 280) || null;
-  const key = targetKey(eventId, subId);
+  const key = targetKey(e.id, subId);
   await run(
     `INSERT INTO ratings (user_id, event_id, sub_event_id, target_key, stars, comment) VALUES ($1, $2, $3, $4, $5, $6)
      ON CONFLICT (user_id, target_key) DO UPDATE SET stars = excluded.stars, comment = excluded.comment, created_at = now()`,
-    u.id, eventId, subId, key, stars, comment
+    u.id, e.id, subId, key, stars, comment
   );
-  await refreshHype(eventId, subId);
+  await refreshHype(e.id, subId);
   res.json(await hypeRow(key));
 });
 
@@ -379,25 +425,31 @@ app.get("/api/events/:id/ratings", async (req, res) => {
 
 app.get("/api/events/:id/stream", (req, res) => subscribe(intId(req.params.id, "Event not found"), res));
 
+// ---- admin + portalul organizatorilor -----------------------------------------
+app.use("/api/admin", adminRoutes);
+app.use("/api/portal", portalRoutes);
+app.use("/admin", express.static(path.join(here, "..", "public", "admin")));
+
 // ---- static client (production build) --------------------------------------
 const dist = path.join(here, "..", "..", "client", "dist");
 if (fs.existsSync(dist)) {
   app.use(express.static(dist));
-  app.get(/^\/(?!api|uploads).*/, (_req, res) => res.sendFile(path.join(dist, "index.html")));
+  app.get(/^\/(?!api|uploads|admin).*/, (_req, res) => res.sendFile(path.join(dist, "index.html")));
 }
 
 // Coduri de eroare PostgreSQL care înseamnă „date greșite de la client”, nu eroare de server.
 const PG_CLIENT_ERRORS = {
-  "22P02": "Invalid value",         // invalid_text_representation (ex. text în loc de număr)
-  "22007": "Invalid date",          // invalid_datetime_format
-  "22008": "Invalid date",          // datetime_field_overflow
+  "22P02": "Invalid value",          // invalid_text_representation (ex. text în loc de număr)
+  "22007": "Invalid date",           // invalid_datetime_format
+  "22008": "Invalid date",           // datetime_field_overflow
   "23503": "Related item not found", // foreign_key_violation
-  "23514": "Invalid value",         // check_violation
+  "23514": "Invalid value",          // check_violation
 };
 
 app.use((err, _req, res, _next) => {
-  if (err.status) return res.status(err.status).json({ error: err.message });
+  if (err.status) return res.status(err.status).json({ error: err.message, ...(err.extra || {}) });
   if (err instanceof multer.MulterError) return res.status(400).json({ error: err.message });
+  if (err.type === "entity.parse.failed") return res.status(400).json({ error: "Invalid JSON" });
   if (err.code && PG_CLIENT_ERRORS[err.code]) return res.status(400).json({ error: PG_CLIENT_ERRORS[err.code] });
   console.error(err);
   res.status(500).json({ error: "Something went wrong" });
@@ -407,6 +459,7 @@ app.use((err, _req, res, _next) => {
 try {
   await waitForDb();
   await migrate();
+  await checkAdminAccount();
   await seedIfEmpty();
 } catch (err) {
   console.error(`\n❌ ${err.message}\n`);
@@ -414,9 +467,18 @@ try {
   process.exit(1);
 }
 
+async function checkAdminAccount() {
+  if (!(await ensureAdminAccount())) {
+    console.warn(`⚠️  Există deja un utilizator obișnuit numit „${ADMIN_USER}”. Setează alt ADMIN_USER în server/.env.`);
+  }
+  if (!adminLoginEnabled) console.warn("⚠️  ADMIN_PASSWORD lipsește: panoul /admin e dezactivat.");
+  else if (usingDefaultPassword) console.warn(`⚠️  Admin: ${ADMIN_USER} / admin (parola implicită de dezvoltare — setează ADMIN_PASSWORD în server/.env)`);
+}
+
 const port = Number(process.env.PORT || 3001);
 const server = app.listen(port, () => {
   console.log(`QuestMap API on http://localhost:${port}  (AI: ${aiEnabled ? "Claude" : "mock mode"}, DB: ${redact(DATABASE_URL)})`);
+  console.log(`Admin & organizer console: http://localhost:${port}/admin`);
 });
 
 // Oprire curată (Ctrl+C sau `docker stop`): închidem serverul și conexiunile la baza de date.
