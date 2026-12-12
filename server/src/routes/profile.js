@@ -3,14 +3,15 @@
 //   POST   /profile   { full_name, phone, city, bio }
 //   POST   /avatar    multipart, câmpul „photo”
 //   DELETE /avatar
+//   GET    /rewards/:id   un premiu câștigat, cu codul lui (doar pentru proprietar)
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Router } from "express";
 import multer from "multer";
-import { run, UPLOAD_DIR } from "../db.js";
+import { get, run, UPLOAD_DIR } from "../db.js";
 import { audit } from "../audit.js";
-import { currentUser, httpError } from "../lib.js";
+import { currentUser, httpError, intId } from "../lib.js";
 import { publicUser } from "../auth.js";
 
 const router = Router();
@@ -68,6 +69,18 @@ router.post("/avatar", upload.single("photo"), async (req, res) => {
 router.delete("/avatar", async (req, res) => {
   const u = await currentUser(req);
   res.json({ user: publicUser(u.avatar_url ? await setAvatar(u, null) : u) });
+});
+
+router.get("/rewards/:id", async (req, res) => {
+  const u = await currentUser(req);
+  const reward = await get(
+    `SELECT s.id, s.claim_code AS code, s.claimed_at, c.reward, c.title, e.name AS event_name
+     FROM submissions s JOIN challenges c ON c.id = s.challenge_id JOIN events e ON e.id = c.event_id
+     WHERE s.id = $1 AND s.user_id = $2 AND s.reward_won AND c.reward_claimable`,
+    intId(req.params.id, "Reward not found"), u.id
+  );
+  if (!reward) throw httpError(404, "Reward not found");
+  res.json(reward);
 });
 
 export default router;

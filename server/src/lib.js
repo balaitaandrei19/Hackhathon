@@ -1,5 +1,6 @@
 // Helperi folosiți de mai multe rute (aplicația principală, portalul organizatorilor, adminul).
 import { all, get } from "./db.js";
+import { broadcast } from "./live.js";
 
 export const httpError = (status, message, extra = {}) => Object.assign(new Error(message), { status, extra });
 
@@ -57,6 +58,27 @@ export function leaderboard(eventId, limit = 20) {
   );
 }
 
+/** Câte premii au mai rămas la provocarea `c` (NULL = nelimitat). */
+const REWARDS_LEFT =
+  "CASE WHEN c.reward_stock IS NOT NULL THEN GREATEST(0, c.reward_stock - (SELECT COUNT(*) FROM submissions s WHERE s.challenge_id = c.id AND s.reward_won)) END";
+
+/**
+ * Hotărăște, în tranzacția `tx` care aprobă o poză, dacă fanul prinde un premiu.
+ * Blochează provocarea până la finalul tranzacției, ca două aprobări simultane să nu ia ultimul premiu.
+ */
+export async function winsReward(tx, challengeId) {
+  await tx.get("SELECT 1 FROM challenges WHERE id = $1 FOR UPDATE", challengeId);
+  // Interogare separată: abia după blocare vede premiile date de tranzacțiile dinainte.
+  const c = await tx.get(`SELECT c.reward, ${REWARDS_LEFT} AS rewards_left FROM challenges c WHERE c.id = $1`, challengeId);
+  return !!c?.reward && (c.rewards_left === null || c.rewards_left > 0);
+}
+
+/** Anunță participanții câte premii au mai rămas (doar la premiile în număr limitat). */
+export async function broadcastStock(eventId, challengeId) {
+  const c = await get(`SELECT ${REWARDS_LEFT} AS rewards_left FROM challenges c WHERE c.id = $1`, challengeId);
+  if (c && c.rewards_left !== null) broadcast(eventId, "reward_stock", { id: challengeId, rewards_left: c.rewards_left });
+}
+
 /**
  * Provocări + statistici într-o singură interogare:
  * `completions` = câte rezolvări aprobate, `my_status` = starea utilizatorului curent ($2).
@@ -66,7 +88,9 @@ export const CHALLENGE_COLUMNS = `c.*,
   (SELECT s.status FROM submissions s WHERE s.challenge_id = c.id AND s.user_id = $2
      ORDER BY (s.status = 'approved') DESC, (s.status = 'pending_review') DESC LIMIT 1) AS my_status,
   (SELECT s.id FROM submissions s WHERE s.challenge_id = c.id AND s.user_id = $2 AND s.status = 'approved' LIMIT 1) AS my_submission_id,
-  (SELECT s.image_path FROM submissions s WHERE s.challenge_id = c.id AND s.user_id = $2 AND s.status = 'approved' LIMIT 1) AS my_photo`;
+  (SELECT s.image_path FROM submissions s WHERE s.challenge_id = c.id AND s.user_id = $2 AND s.status = 'approved' LIMIT 1) AS my_photo,
+  EXISTS (SELECT 1 FROM submissions s WHERE s.challenge_id = c.id AND s.user_id = $2 AND s.reward_won) AS my_reward_won,
+  ${REWARDS_LEFT} AS rewards_left`;
 
 export const challengeWithStats = (challengeId, userId) =>
   get(`SELECT ${CHALLENGE_COLUMNS} FROM challenges c WHERE c.id = $1`, challengeId, userId ?? null);

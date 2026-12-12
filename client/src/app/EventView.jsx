@@ -67,6 +67,7 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
     leaderboard: (lb) => setEv((e) => e && { ...e, leaderboard: lb }),
     challenge: (c) => setEv((e) => e && { ...e, challenges: [c, ...e.challenges.filter((x) => x.id !== c.id)] }),
     challenge_removed: ({ id }) => setEv((e) => e && { ...e, challenges: e.challenges.filter((x) => x.id !== id) }),
+    reward_stock: ({ id, rewards_left }) => setEv((e) => e && { ...e, challenges: e.challenges.map((c) => (c.id === id ? { ...c, rewards_left } : c)) }),
     activity: (a) => {
       if (a.user === user.name) return;
       setTicker({ ...a, key: Date.now() });

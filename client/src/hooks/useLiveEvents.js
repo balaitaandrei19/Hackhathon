@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-const LIVE_EVENTS = ["hype", "leaderboard", "challenge", "challenge_removed", "activity"];
+const LIVE_EVENTS = ["hype", "leaderboard", "challenge", "challenge_removed", "reward_stock", "activity"];
 
 /**
  * Actualizări în timp real de la server (Server-Sent Events) pentru un eveniment.

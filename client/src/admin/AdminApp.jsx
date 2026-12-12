@@ -25,7 +25,7 @@ export default function AdminApp() {
   return <Console />;
 }
 
-function AdminLogin() {
+export function AdminLogin() {
   const { user, setUser } = useAuth();
   const toast = useToast();
   const [username, setUsername] = useState("admin");

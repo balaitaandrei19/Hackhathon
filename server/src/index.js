@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { all, get, run, pool, waitForDb, redact, DATABASE_URL, UPLOAD_DIR } from "./db.js";
+import { all, get, run, transaction, pool, waitForDb, redact, DATABASE_URL, UPLOAD_DIR } from "./db.js";
 import { migrate } from "./migrate.js";
 import { aiEnabled, verifySubmission, generateQuests, moderateChallenge } from "./ai.js";
 import { refreshHype, eventHype, targetKey, hypeRow, cancelPendingHype } from "./hype.js";
@@ -55,18 +55,19 @@ app.use("/api/auth", authRoutes);
 app.get("/api/me", async (req, res) => {
   const u = await currentUser(req);
   const completed = await all(
-    `SELECT s.id, s.status, s.points_awarded, s.image_path, s.reason, s.created_at,
-            c.id AS challenge_id, c.title, c.description, c.reward, c.source, c.sponsor_name, c.hashtag,
+    `SELECT s.id, s.status, s.points_awarded, s.image_path, s.reason, s.created_at, s.claimed_at, s.reward_won,
+            c.id AS challenge_id, c.title, c.description, c.reward, c.reward_claimable, c.source, c.sponsor_name, c.hashtag,
             e.name AS event_name, e.id AS event_id
      FROM submissions s JOIN challenges c ON c.id = s.challenge_id JOIN events e ON e.id = c.event_id
      WHERE s.user_id = $1 ORDER BY s.created_at DESC`, u.id
   );
-  const rewards = completed.filter((s) => s.status === "approved" && s.reward);
+  const rewards = completed.filter((s) => s.reward_won);
   const social = await all("SELECT provider, display_name FROM social_accounts WHERE user_id = $1", u.id);
   res.json({ ...publicUser(u), profile: privateProfile(u), social, points: await userPoints(u.id), completed, rewards });
 });
 app.use("/api/me", profileRoutes);
 app.use("/api/friends", friendRoutes);
+app.use("/api/claims", claimRoutes);
 
 app.get("/api/config", (_req, res) => res.json({ ai: aiEnabled, social: socialProviders() }));
 
@@ -149,7 +150,8 @@ app.post("/api/events/:id/sub-events", async (req, res) => {
 
 // ---- challenges -------------------------------------------------------------
 app.post("/api/events/:id/challenges", async (req, res) => {
-  const u = await currentUser(req);
+  const u = await currentUser(req, { allowAdmin: true });
+  const official = canPublish(u);
   const e = await visibleEvent(req.params.id, u);
   if (e.status !== "approved") throw httpError(409, "This festival is still waiting for admin approval");
   const b = req.body;
@@ -157,15 +159,15 @@ app.post("/api/events/:id/challenges", async (req, res) => {
   if (!Number.isFinite(b.lat) || !Number.isFinite(b.lng)) throw httpError(400, "Pick a spot on the map");
 
   let source, points;
-  if (isStaff(u)) {
+  if (official) {
     source = b.source === "ai" ? "ai" : u.role === "sponsor" ? "sponsor" : "official";
     points = Math.max(10, Math.min(500, Number(b.points) || 50));
   } else {
     // Organizers seed the map first: community quests unlock once official ones exist.
-    const official = (await get(
+    const seeded = (await get(
       "SELECT COUNT(*) AS n FROM challenges WHERE event_id = $1 AND status = 'approved' AND source IN ('official', 'sponsor', 'ai')", e.id
     )).n;
-    if (!official) throw httpError(409, "Community quests unlock after the organizers publish the first official challenges");
+    if (!seeded) throw httpError(409, "Community quests unlock after the organizers publish the first official challenges");
     const mine = (await get(
       "SELECT COUNT(*) AS n FROM challenges WHERE event_id = $1 AND creator_id = $2 AND source = 'community' AND status != 'removed'", e.id, u.id
     )).n;
@@ -182,17 +184,23 @@ app.post("/api/events/:id/challenges", async (req, res) => {
 
   // Provocările organizatorilor și sponsorilor (conturi aprobate de admin) se publică direct.
   // Cele ale participanților pornesc ascunse și trec întâi prin moderarea AI.
+  const reward = official ? String(b.reward || "").trim().slice(0, 120) || null : null;
+  let stock = null; // gol = nelimitat
+  if (reward && b.reward_stock != null && b.reward_stock !== "") {
+    stock = Number(b.reward_stock);
+    if (!Number.isInteger(stock) || stock < 1 || stock > 100000) throw httpError(400, "The number of rewards must be between 1 and 100000");
+  }
   const initialStatus = source === "community" ? "pending_review" : "approved";
   const { rows } = await run(
-    `INSERT INTO challenges (event_id, sub_event_id, creator_id, source, sponsor_name, title, description, proof, lat, lng, radius_m, points, reward, hashtag, status)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
+    `INSERT INTO challenges (event_id, sub_event_id, creator_id, source, sponsor_name, title, description, proof, lat, lng, radius_m, points, reward, hashtag, status, reward_claimable, reward_stock)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING *`,
     e.id, subEventId, u.id, source,
     source === "sponsor" ? b.sponsor_name || u.org_name || u.name : b.sponsor_name || null,
     String(b.title).slice(0, 80), String(b.description).slice(0, 400), String(b.proof).slice(0, 300),
     b.lat, b.lng, Math.max(30, Math.min(2000, Number(b.radius_m) || 150)), points,
-    isStaff(u) ? b.reward || null : null,
+    reward,
     String(b.hashtag || "").replace(/[^\w]/g, "").slice(0, 40) || null,
-    initialStatus
+    initialStatus, !!reward && b.reward_claimable === true, stock
   );
   const created = rows[0];
   await audit({ actor: u, action: "challenge.created", targetType: "challenge", targetId: created.id, eventId: e.id, details: { title: created.title, source } });
@@ -254,17 +262,17 @@ app.delete("/api/challenges/:id", async (req, res) => {
 });
 
 app.post("/api/events/:id/generate-quests", async (req, res) => {
-  const u = await currentUser(req);
+  const u = await currentUser(req, { allowAdmin: true });
   const e = await visibleEvent(req.params.id, u);
   const limitKey = `ideas:${u.id}`;
-  rateLimit.check(limitKey, isStaff(u) ? IDEAS_LIMIT.staff : IDEAS_LIMIT.fan);
+  rateLimit.check(limitKey, canPublish(u) ? IDEAS_LIMIT.staff : IDEAS_LIMIT.fan);
   rateLimit.fail(limitKey); // numărăm fiecare cerere, nu doar eșecurile: fiecare costă un apel AI
   const subEvents = await all("SELECT * FROM sub_events WHERE event_id = $1", e.id);
   const existing = await all("SELECT title FROM challenges WHERE event_id = $1 AND status != 'removed'", e.id);
   const count = Math.max(1, Math.min(6, Number(req.body.count) || 4));
   const quests = await generateQuests({
     event: e, subEvents, existing, theme: String(req.body.theme || "").slice(0, 300), count,
-    audience: isStaff(u) ? `the ${u.role} (${u.org_name || u.name})` : "an attendee making a quest for friends",
+    audience: canPublish(u) ? `the ${u.role} (${u.org_name || u.name})` : "an attendee making a quest for friends",
   });
   // Place each quest at its sub-event if known, else jitter around the venue.
   const byId = new Map(subEvents.map((s) => [s.id, s]));
@@ -276,7 +284,7 @@ app.post("/api/events/:id/generate-quests", async (req, res) => {
       sub_event_id: s ? s.id : null,
       lat: s?.lat ?? e.lat + 0.0012 * Math.sin(ang),
       lng: s?.lng ?? e.lng + 0.0016 * Math.cos(ang),
-      points: isStaff(u) ? q.points : Math.min(60, q.points),
+      points: canPublish(u) ? q.points : Math.min(60, q.points),
     };
   }));
 });
@@ -343,12 +351,16 @@ app.post("/api/challenges/:id/submit", upload.single("photo"), async (req, res) 
     }
   }
   const pts = status === "approved" ? c.points : 0;
-  const { rows } = await run(
-    `INSERT INTO submissions (challenge_id, user_id, image_path, image_hash, lat, lng, distance_m, status, confidence, reason, points_awarded, ai_verdict)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
-     ON CONFLICT (user_id, challenge_id) WHERE status IN ('approved', 'pending_review') DO NOTHING RETURNING id`,
-    c.id, u.id, `/uploads/${file}`, hash, lat, lng, distance, status, confidence, reason, pts, aiVerdict && JSON.stringify(aiVerdict)
-  );
+  let won = false;
+  const { rows } = await transaction(async (tx) => {
+    won = status === "approved" && (await winsReward(tx, c.id));
+    return tx.run(
+      `INSERT INTO submissions (challenge_id, user_id, image_path, image_hash, lat, lng, distance_m, status, confidence, reason, points_awarded, ai_verdict, reward_won)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13)
+       ON CONFLICT (user_id, challenge_id) WHERE status IN ('approved', 'pending_review') DO NOTHING RETURNING id`,
+      c.id, u.id, `/uploads/${file}`, hash, lat, lng, distance, status, confidence, reason, pts, aiVerdict && JSON.stringify(aiVerdict), won
+    );
+  });
   // Altă trimitere a aceluiași utilizator a fost acceptată cât timp AI-ul o verifica pe asta.
   if (!rows.length) throw httpError(409, "You already submitted a photo for this quest");
   await audit({
@@ -357,6 +369,7 @@ app.post("/api/challenges/:id/submit", upload.single("photo"), async (req, res) 
     targetType: "submission", targetId: rows[0].id, eventId: c.event_id,
     details: { user: u.name, challenge: c.title, confidence, reason: aiVerdict?.reason || reason, distance_m: Math.round(distance), mock },
   });
+  if (won) await broadcastStock(c.event_id, c.id);
   if (status === "approved") {
     broadcast(c.event_id, "leaderboard", await leaderboard(c.event_id));
     broadcast(c.event_id, "activity", { user: u.name, challenge: c.title, points: pts, image: `/uploads/${file}`, at: new Date().toISOString() });
@@ -365,7 +378,8 @@ app.post("/api/challenges/:id/submit", upload.single("photo"), async (req, res) 
     id: rows[0].id,
     status,
     points: pts,
-    reward: status === "approved" ? c.reward : null,
+    reward: won ? c.reward : null, // null și când premiile s-au terminat
+    reward_claimable: won && c.reward_claimable,
     reason,
     confidence,
     detected,

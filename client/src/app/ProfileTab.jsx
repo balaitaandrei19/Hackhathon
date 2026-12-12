@@ -3,6 +3,7 @@ import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { levelOf, levelProgress, POINTS_PER_LEVEL } from "../constants.js";
 import Avatar from "../ui/Avatar.jsx";
+import RewardQr from "../ui/RewardQr.jsx";
 import ShareButtons from "../ui/ShareButtons.jsx";
 import { CountUp, Skeleton, stagger } from "../ui/bits.jsx";
 
@@ -11,10 +12,10 @@ export default function ProfileTab({ eventId, onView }) {
   const { user, logout } = useAuth();
   const [me, setMe] = useState(null);
   const [error, setError] = useState("");
+  const [qrFor, setQrFor] = useState(null); // premiul al cărui QR e deschis
 
-  useEffect(() => {
-    api.get("/api/me").then(setMe).catch((e) => setError(e.message));
-  }, []);
+  const load = () => api.get("/api/me").then(setMe).catch((e) => setError(e.message));
+  useEffect(() => { load(); }, []);
 
   if (error) return <div className="scroll-pane"><div className="error">{error}</div></div>;
   if (!me) return <div className="scroll-pane stack"><Skeleton h={90} /><Skeleton h={120} /><Skeleton h={80} /></div>;
@@ -59,10 +60,14 @@ export default function ProfileTab({ eventId, onView }) {
               <b>{r.reward}</b>
               <div className="muted small">{r.title} · {r.event_name}</div>
             </div>
-            <code>QM-{String(r.id).padStart(5, "0")}</code>
+            {!r.reward_claimable ? <code>QM-{String(r.id).padStart(5, "0")}</code>
+              : r.claimed_at ? <span className="pill approved">✓ Claimed</span>
+              : <button className="btn small primary" onClick={() => setQrFor(r.id)}>Show QR</button>}
           </div>
         ))}
       </div>
+
+      {qrFor && <RewardQr submissionId={qrFor} onClose={() => { setQrFor(null); load(); }} />}
 
       <h3 className="section-title">Your quests here</h3>
       {here.length === 0 && <div className="muted small">No submissions yet.</div>}

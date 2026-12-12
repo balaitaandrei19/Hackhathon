@@ -8,6 +8,7 @@ import FanApp from "./app/FanApp.jsx";
 
 // Portalul partenerilor și consola adminului se încarcă doar când e nevoie de ele.
 const PartnersApp = lazy(() => import("./partners/PartnersApp.jsx"));
+const ClaimPage = lazy(() => import("./claim/ClaimPage.jsx"));
 const AdminApp = lazy(() => import("./admin/AdminApp.jsx"));
 
 /**
@@ -15,6 +16,7 @@ const AdminApp = lazy(() => import("./admin/AdminApp.jsx"));
  *   /          aplicația pentru fani (login / înregistrare, evenimente, hartă, provocări)
  *   /partners  portalul organizatorilor și sponsorilor (login separat, cerere de cont)
  *   /admin     consola adminului
+ *   /claim/…   pagina deschisă de QR-ul unui premiu (pentru echipa care îl predă)
  * Sesiunea (cookie) e comună: cine s-a logat o dată intră direct în cont data viitoare.
  */
 export default function App() {
@@ -37,7 +39,7 @@ function Routes() {
 
   return (
     <Suspense fallback={<Splash />}>
-      {path.startsWith("/admin") ? <AdminApp /> : path.startsWith("/partners") ? <PartnersApp /> : <FanApp />}
+      {path.startsWith("/claim/") ? <ClaimPage code={path.split("/")[2]} /> : path.startsWith("/admin") ? <AdminApp /> : path.startsWith("/partners") ? <PartnersApp /> : <FanApp />}
     </Suspense>
   );
 }

@@ -54,6 +54,9 @@ async function main() {
       }
       console.log(`${table}: ${rows.length} rânduri`);
     }
+    // Baza veche nu știa de stocuri: orice provocare rezolvată cu premiu înseamnă premiu câștigat.
+    await run(`UPDATE submissions s SET reward_won = true FROM challenges c
+               WHERE c.id = s.challenge_id AND s.status = 'approved' AND c.reward IS NOT NULL`);
     // Contoarele de id trebuie mutate după cel mai mare id importat,
     // altfel următorul INSERT ar încerca un id deja folosit.
     for (const table of TABLES.filter((t) => t !== "hype")) {

@@ -3,18 +3,21 @@ import { api } from "../api.js";
 import { isPartner, useAuth } from "../auth.jsx";
 import { EMPTY_QUEST } from "../constants.js";
 import { Button, ErrorText, Field, stagger } from "../ui/bits.jsx";
+import { MapPicker } from "../ui/MapPicker.jsx";
 import Sheet from "../ui/Sheet.jsx";
 import { useToast } from "../ui/Toasts.jsx";
 
 /**
  * Formularul pentru o provocare nouă, plasată în punctul `at` ales pe hartă.
  * Partenerii fac provocări oficiale/sponsorizate (până la 500 pct);
+ * adminul face provocări oficiale din consolă și alege locul în formular (`pickSpot`);
  * fanii fac provocări „community” (max. 60 pct), verificate de AI înainte de publicare.
  */
-export default function CreateQuestSheet({ ev, at, aiOn, onClose, onCreated }) {
+export default function CreateQuestSheet({ ev, at, aiOn, pickSpot = false, onClose, onCreated }) {
   const { user } = useAuth();
   const toast = useToast();
-  const staff = isPartner(user);
+  const staff = isPartner(user) || user.role === "admin";
+  const [spot, setSpot] = useState(at);
   const [form, setForm] = useState({ ...EMPTY_QUEST, points: staff ? 50 : 25 });
   const [theme, setTheme] = useState("");
   const [ideas, setIdeas] = useState(null);
@@ -65,7 +68,7 @@ export default function CreateQuestSheet({ ev, at, aiOn, onClose, onCreated }) {
     setBusy("save");
     setError("");
     try {
-      onCreated(await api.post(`/api/events/${ev.id}/challenges`, payload(form, at.lat, at.lng, form._ai)));
+      onCreated(await api.post(`/api/events/${ev.id}/challenges`, payload(form, spot.lat, spot.lng, form._ai)));
     } catch (err) {
       // Moderarea AI: „review” = provocarea e salvată și așteaptă adminul → închidem panoul.
       // „removed” (sau orice altă eroare) rămâne afișată în formular.
@@ -159,10 +162,22 @@ export default function CreateQuestSheet({ ev, at, aiOn, onClose, onCreated }) {
       </div>
       {staff && (
         <Field label="Reward (optional)">
-          <input value={form.reward} onChange={field("reward")} placeholder="e.g. free drink at the sponsor bar" />
+          <input value={form.reward} onChange={field("reward")} placeholder="e.g. free drink at the sponsor bar" maxLength={120} />
         </Field>
       )}
-      <div className="muted small">📍 Pinned at {at.lat.toFixed(5)}, {at.lng.toFixed(5)}</div>
+      {staff && form.reward.trim() && (
+        <Field label="How many rewards" hint="Leave empty for unlimited. When they run out, the quest gives points only.">
+          <input type="number" min={1} max={100000} step={1} value={form.reward_stock} onChange={field("reward_stock")} placeholder="Unlimited" />
+        </Field>
+      )}
+      {staff && form.reward.trim() && (
+        <label className="check">
+          <input type="checkbox" checked={form.reward_claimable} onChange={(e) => setForm((f) => ({ ...f, reward_claimable: e.target.checked }))} />
+          <span><b>Claim with a QR code</b><small className="muted">Fans who finish the quest get a one-time QR code. Your team scans it to hand out the reward.</small></span>
+        </label>
+      )}
+      {pickSpot && <MapPicker value={spot} onChange={setSpot} emoji="★" height={220} zoom={16} />}
+      <div className="muted small">📍 Pinned at {spot.lat.toFixed(5)}, {spot.lng.toFixed(5)}{pickSpot && ". Tap the map to move it."}</div>
       <ErrorText nonce={nonce}>{error}</ErrorText>
       <div className="row">
         <button type="button" className="btn ghost grow" onClick={onClose}>Cancel</button>
