@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { all, get, run, transaction, pool, waitForDb, redact, DATABASE_URL, UPLOAD_DIR } from "./db.js";
 import { migrate } from "./migrate.js";
-import { aiEnabled, verifySubmission, generateQuests, moderateChallenge } from "./ai.js";
+import { aiEnabled, aiName, verifySubmission, generateQuests, moderateChallenge } from "./ai.js";
 import { refreshHype, eventHype, targetKey, hypeRow, cancelPendingHype } from "./hype.js";
 import { subscribe, broadcast } from "./live.js";
 import { seedIfEmpty } from "./seed.js";
@@ -274,6 +274,9 @@ app.post("/api/events/:id/generate-quests", async (req, res) => {
   const quests = await generateQuests({
     event: e, subEvents, existing, theme: String(req.body.theme || "").slice(0, 300), count,
     audience: canPublish(u) ? `the ${u.role} (${u.org_name || u.name})` : "an attendee making a quest for friends",
+  }).catch((err) => {
+    console.error("quest ideas failed:", err.message);
+    throw httpError(503, "The AI is busy right now. Try again in a minute, or write the quest yourself.");
   });
   // Place each quest at its sub-event if known, else jitter around the venue.
   const byId = new Map(subEvents.map((s) => [s.id, s]));
@@ -494,7 +497,7 @@ async function checkAdminAccount() {
 
 const port = Number(process.env.PORT || 3001);
 const server = app.listen(port, () => {
-  console.log(`QuestMap API on http://localhost:${port}  (AI: ${aiEnabled ? "Claude" : "mock mode"}, DB: ${redact(DATABASE_URL)})`);
+  console.log(`QuestMap API on http://localhost:${port}  (AI: ${aiName || "mock mode"}, DB: ${redact(DATABASE_URL)})`);
   console.log(`Partners: http://localhost:${port}/partners   Admin: http://localhost:${port}/admin`);
 });
 

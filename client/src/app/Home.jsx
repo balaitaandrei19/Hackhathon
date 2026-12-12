@@ -81,7 +81,7 @@ export default function Home({ aiOn, onOpen, onView }) {
       )}
       {aiOn === false && (
         <div className="notice warn small">
-          AI is in mock mode. Set <code>ANTHROPIC_API_KEY</code> on the server to turn on real Claude verification.
+          AI is in mock mode. Set <code>GEMINI_API_KEY</code> on the server to turn on real photo checks.
         </div>
       )}
 

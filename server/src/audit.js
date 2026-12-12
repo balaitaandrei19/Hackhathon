@@ -1,5 +1,6 @@
 // Jurnalul de acțiuni (tabela audit_log): cine a făcut ce, când și asupra cărui obiect.
 import { run } from "./db.js";
+import { aiName } from "./ai.js";
 
 export const AI_ACTOR = { type: "ai" };
 export const SYSTEM_ACTOR = { type: "system" };
@@ -19,7 +20,7 @@ export const SYSTEM_ACTOR = { type: "system" };
 export async function audit({ actor = SYSTEM_ACTOR, action, targetType = null, targetId = null, eventId = null, details = {} }, exec = { run }) {
   const actorType = actor?.type ?? (actor?.role === "admin" ? "admin" : "user");
   const actorName =
-    actorType === "ai" ? (details?.mock ? "AI (mock)" : "AI (Claude)")
+    actorType === "ai" ? (details?.mock ? "AI (mock)" : `AI (${aiName || "mock"})`)
     : actorType === "system" ? "system"
     : actor.name;
   try {

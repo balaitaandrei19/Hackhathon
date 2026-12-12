@@ -30,7 +30,7 @@ services:
       db:
         condition: service_healthy
     env_file:
-      - path: server/.env              # cheia ANTHROPIC_API_KEY, dacă există
+      - path: server/.env              # cheia AI (GEMINI_API_KEY), dacă există
         required: false
     environment:
       DATABASE_URL: postgres://questmap:questmap@db:5432/questmap
