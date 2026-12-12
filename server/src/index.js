@@ -23,7 +23,8 @@ import friendRoutes from "./routes/friends.js";
 import profileRoutes, { privateProfile } from "./routes/profile.js";
 import { socialProviders } from "./social.js";
 import { sharePage } from "./share-page.js";
-import { sessionMiddleware, sameOriginOnly, startSessionCleanup, publicUser } from "./auth.js";
+import { cleanPhoto } from "./photo.js";
+import { sessionMiddleware, sameOriginOnly, startSessionCleanup, publicUser, rateLimit } from "./auth.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -42,6 +43,9 @@ const upload = multer({
 
 /** Sub acest prag de încredere, AI-ul nu decide singur: poza merge la admin. */
 const REVIEW_CONFIDENCE = Number(process.env.REVIEW_CONFIDENCE || 0.7);
+
+/** Câte generări de idei cu AI poate cere un cont în 15 minute. */
+const IDEAS_LIMIT = { fan: 10, staff: 30 };
 
 /** Festival vizibil în aplicație: aprobat. Proprietarul îl vede și cât e în așteptare. */
 async function visibleEvent(id, user) {
@@ -246,7 +250,9 @@ app.delete("/api/challenges/:id", async (req, res) => {
   if (!c) throw httpError(404, "Not found");
   const owner = await get("SELECT organizer_id FROM events WHERE id = $1", c.event_id);
   if (c.creator_id !== u.id && !(u.role === "organizer" && owner?.organizer_id === u.id)) throw httpError(403, "Not yours");
-  await run("DELETE FROM challenges WHERE id = $1", c.id);
+  // Ascunsă, nu ștearsă: un DELETE ar lua cu el rezolvările și punctele celorlalți participanți.
+  const { rowCount } = await run("UPDATE challenges SET status = 'removed' WHERE id = $1 AND status != 'removed'", c.id);
+  if (!rowCount) throw httpError(404, "Not found");
   await audit({ actor: u, action: "challenge.deleted", targetType: "challenge", targetId: c.id, eventId: c.event_id, details: { title: c.title } });
   broadcast(c.event_id, "challenge_removed", { id: c.id });
   res.json({ ok: true });
@@ -255,6 +261,9 @@ app.delete("/api/challenges/:id", async (req, res) => {
 app.post("/api/events/:id/generate-quests", async (req, res) => {
   const u = await currentUser(req);
   const e = await visibleEvent(req.params.id, u);
+  const limitKey = `ideas:${u.id}`;
+  rateLimit.check(limitKey, isStaff(u) ? IDEAS_LIMIT.staff : IDEAS_LIMIT.fan);
+  rateLimit.fail(limitKey); // numărăm fiecare cerere, nu doar eșecurile: fiecare costă un apel AI
   const subEvents = await all("SELECT * FROM sub_events WHERE event_id = $1", e.id);
   const existing = await all("SELECT title FROM challenges WHERE event_id = $1 AND status != 'removed'", e.id);
   const count = Math.max(1, Math.min(6, Number(req.body.count) || 4));
@@ -304,9 +313,10 @@ app.post("/api/challenges/:id/submit", upload.single("photo"), async (req, res) 
     "SELECT user_id FROM submissions WHERE image_hash = $1 AND status IN ('approved', 'pending_review') LIMIT 1", hash
   );
 
-  const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" }[req.file.mimetype];
-  const file = `${hash.slice(0, 20)}.${ext}`;
-  fs.writeFileSync(path.join(UPLOAD_DIR, file), req.file.buffer);
+  // Hash-ul e al fișierului original (pentru duplicate); salvăm și trimitem la AI doar varianta fără metadate.
+  const photo = await cleanPhoto(req.file.buffer);
+  const file = `${hash.slice(0, 20)}.jpg`;
+  fs.writeFileSync(path.join(UPLOAD_DIR, file), photo);
 
   // status: 'approved' | 'rejected' | 'pending_review' ; actor: cine a luat decizia (pentru jurnal)
   let status, reason, confidence = null, detected = [], aiVerdict = null, actor = AI_ACTOR, mock = false;
@@ -319,7 +329,7 @@ app.post("/api/challenges/:id/submit", upload.single("photo"), async (req, res) 
   } else {
     const e = await get("SELECT * FROM events WHERE id = $1", c.event_id);
     try {
-      aiVerdict = await verifySubmission({ challenge: c, event: e, imageBuffer: req.file.buffer, mediaType: req.file.mimetype });
+      aiVerdict = await verifySubmission({ challenge: c, event: e, imageBuffer: photo, mediaType: "image/jpeg" });
       confidence = aiVerdict.confidence ?? null;
       detected = aiVerdict.detected || [];
       mock = !!aiVerdict.mock;
@@ -340,9 +350,12 @@ app.post("/api/challenges/:id/submit", upload.single("photo"), async (req, res) 
   const pts = status === "approved" ? c.points : 0;
   const { rows } = await run(
     `INSERT INTO submissions (challenge_id, user_id, image_path, image_hash, lat, lng, distance_m, status, confidence, reason, points_awarded, ai_verdict)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb) RETURNING id`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
+     ON CONFLICT (user_id, challenge_id) WHERE status IN ('approved', 'pending_review') DO NOTHING RETURNING id`,
     c.id, u.id, `/uploads/${file}`, hash, lat, lng, distance, status, confidence, reason, pts, aiVerdict && JSON.stringify(aiVerdict)
   );
+  // Altă trimitere a aceluiași utilizator a fost acceptată cât timp AI-ul o verifica pe asta.
+  if (!rows.length) throw httpError(409, "You already submitted a photo for this quest");
   await audit({
     actor,
     action: { approved: "submission.approved", rejected: "submission.rejected", pending_review: "submission.ai_flagged" }[status],
