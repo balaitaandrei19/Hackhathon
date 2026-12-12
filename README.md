@@ -25,10 +25,11 @@ Aplicație socială gamificată care transformă orice eveniment live (festivalu
 | `server/src/seed.js` | Datele demo (se pun doar dacă baza e goală) |
 | `server/src/hype.js`, `ai.js`, `live.js` | Scorul de hype, apelurile către Claude, Server-Sent Events |
 | `server/scripts/` | `reset-db.js` (revenire la datele demo), `import-sqlite.js` (import din vechea bază SQLite) |
-| `client/dist/` | Interfața web deja construită, servită de server |
+| `client/src/` | Codul sursă al interfeței (React + Leaflet): `App.jsx`, `components/`, `hooks/`, `lib/`, `styles.css` |
+| `client/dist/` | Interfața construită din `client/src` (`npm run build`), servită de server |
 | `docker-compose.yml`, `Dockerfile` | PostgreSQL și aplicația în containere |
 
-> ℹ️ Codul sursă al interfeței (`client/src/`) nu e în repo, doar build-ul ei (`client/dist/`). Aplicația funcționează complet, dar ca să modifici interfața e nevoie de sursa clientului. În build am făcut două mici modificări direct în fișiere: textele „⏳ Waiting for admin review” și „⏳ in review”, plus stilul lor. Dacă reconstruiești clientul din sursă, trebuie refăcute.
+> ℹ️ `client/dist` e păstrat în git, ca aplicația să meargă doar cu `npm start`, fără build. După orice schimbare în `client/src` rulează `npm run build` și pune în commit și `client/dist`. Imaginea Docker construiește oricum interfața direct din sursă.
 
 ## Rulare
 
@@ -43,7 +44,7 @@ Din folderul `Hackhathon/`:
 
 ```bash
 cp server/.env.example server/.env   # o singură dată (setează și ADMIN_PASSWORD)
-npm run install:all                  # instalează dependențele serverului (inclusiv driverul pg)
+npm run install:all                  # instalează dependențele serverului și ale interfeței
 npm run db:up                        # pornește PostgreSQL în Docker
 npm run dev                          # pornește serverul și îl repornește la fiecare modificare
 ```
@@ -74,6 +75,33 @@ Pune în `server/.env` adresa unei baze PostgreSQL existente: un PostgreSQL inst
 ```
 DATABASE_URL=postgres://utilizator:parola@host:5432/baza?sslmode=require
 ```
+
+### Lucrul la interfață (client/src)
+
+Pornește serverul ca de obicei (`npm run dev`), apoi, într-un al doilea terminal:
+
+```bash
+npm run dev:client       # interfața pe http://localhost:5173, se reîncarcă la fiecare salvare
+```
+
+Cererile către `/api`, `/uploads` și `/admin` sunt trimise automat la serverul de pe portul 3001. Când ai terminat:
+
+```bash
+npm run build            # reconstruiește client/dist (pe care îl servește serverul pe portul 3001)
+```
+
+| Fișier | Ce conține |
+|---|---|
+| `src/App.jsx` | Login → lista de evenimente → ecranul unui eveniment |
+| `src/components/EventView.jsx` | Ecranul unui eveniment: antet, tab-uri, butonul ＋, actualizări live |
+| `src/components/EventMap.jsx` | Harta (Leaflet) cu pinii provocărilor, scenele și poziția ta |
+| `src/components/QuestSheet.jsx` | Detaliile unei provocări, poza de dovadă, verdictul AI, distribuirea |
+| `src/components/CreateQuestSheet.jsx` | Formularul de provocare nouă, cu idei generate de AI |
+| `src/components/QuestList.jsx`, `HypeTab.jsx`, `RankTab.jsx`, `ProfileTab.jsx` | Celelalte tab-uri |
+| `src/api.js` | Cererile către server și contul salvat în browser |
+| `src/hooks/` | Locația GPS (`useGeo`) și actualizările live (`useLiveEvents`) |
+| `src/lib/share.js` | Imaginea de tip „story” pentru TikTok / Instagram |
+| `src/styles.css` | Toate stilurile; culorile sunt variabile în `:root` |
 
 ### Dacă ceva nu merge
 

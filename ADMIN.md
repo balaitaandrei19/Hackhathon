@@ -4,7 +4,7 @@ Pagina **http://localhost:3001/admin** are două moduri:
 - **Admin:** intri cu utilizator și parolă. Aprobi organizatori și festivaluri, decizi ce a semnalat AI-ul și citești jurnalul.
 - **Organizator:** intri doar cu numele, ca în aplicație. Ceri rolul de organizator, trimiți cereri de festival cu pin pe hartă și vezi statusul provocărilor și pozelor tale.
 
-Aplicația principală (`client/dist`) a rămas aproape neschimbată, pentru că sursa ei lipsește. Serverul doar ascunde ce nu e aprobat. În interfață am adăugat un singur lucru: starea „⏳ Waiting for admin review” pentru poze.
+În aplicația principală, serverul ascunde ce nu e aprobat. În interfață s-a adăugat starea „⏳ Waiting for admin review” pentru poze. Pentru provocările trimise la admin sau eliminate, mesajul apare în formularul de creare.
 
 ---
 

@@ -14,4 +14,5 @@ server/uploads/
 .DS_Store
 Thumbs.db
 
-# client/dist NU e ignorat: sursa interfeței lipsește, deci build-ul trebuie păstrat în git.
+# client/dist NU e ignorat: e păstrat în git ca aplicația să meargă doar cu `npm start`, fără build.
+# După orice modificare în client/src rulează `npm run build` și pune în commit și client/dist.

@@ -1,4 +1,17 @@
-# Imaginea aplicației: serverul Express + interfața deja construită (client/dist).
+# Imaginea aplicației, în două etape:
+#   1. „client”: construiește interfața din client/src (React + Vite) → client/dist
+#   2. imaginea finală: serverul Express + interfața construită (fără uneltele de build)
+
+# ---- 1. build-ul interfeței ----------------------------------------------------------
+FROM node:22-alpine AS client
+WORKDIR /client
+COPY client/package.json client/package-lock.json ./
+RUN npm ci
+COPY client/index.html client/vite.config.js ./
+COPY client/src src
+RUN npm run build
+
+# ---- 2. imaginea finală -------------------------------------------------------------------
 FROM node:22-alpine
 
 WORKDIR /app
@@ -11,7 +24,7 @@ COPY server/src server/src
 COPY server/db server/db
 COPY server/scripts server/scripts
 COPY server/public server/public
-COPY client/dist client/dist
+COPY --from=client /client/dist client/dist
 
 RUN mkdir -p server/uploads && chown -R node:node server/uploads
 USER node
