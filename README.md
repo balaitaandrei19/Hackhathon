@@ -74,13 +74,29 @@ Codul merge o singură dată. Premiul poate fi predat doar de cel care a creat p
 
 QR-ul conține adresa de la care fanul a deschis aplicația. Dacă o deschide pe `localhost`, telefonul altcuiva nu o poate accesa: la teste folosește `http://<IP-calculator>:3001`.
 
+## Echipe și prieteni pe hartă
+
+**Echipe („crews”).** În tab-ul *Rank → Crews* creezi o echipă (nume + emoji) la festivalul curent și îți inviți prietenii. Reguli:
+- cel mult **6 oameni** (membri + invitați) și **o singură echipă pe festival** pentru fiecare om (impus și de baza de date);
+- inviți doar prieteni acceptați; orice membru poate invita, nu există „căpitan” și nimeni nu e dat afară;
+- punctele echipei sunt suma punctelor membrilor la acest festival; când pleacă ultimul membru, echipa dispare;
+- o invitație nouă apare ca punct roz pe tab-ul *Rank*.
+
+**Clasamente.** *Rank* are trei vederi: *Everyone* (podiumul de până acum), *Friends* (tu și prietenii tăi, cu „încă X puncte ca să-l depășești pe Y”) și *Crews*.
+
+**Punctul de întâlnire.** Din cardul echipei, *Set on map / Move* → atingi harta → alegi o etichetă → 🚩 apare pe harta tuturor membrilor echipei.
+
+**Prietenii pe hartă.** Butonul *Share location* de pe hartă e **oprit implicit**. Pornit, te văd doar prietenii acceptați și colegii de echipă de la acel festival. Poziția se păstrează doar cât ești la mai puțin de 5 km de festival (altfel ești ascuns, ca nimeni să nu vadă unde locuiești). Oprirea șterge poziția; după 12 ore fără actualizări se șterge singură. Pozițiile nu trec prin fluxul live public, ci doar printr-o rută cu sesiune, citită de aplicație la 15 secunde. Pinii mai vechi de 15 minute apar estompați.
+
+**Demo:** după `npm run db:reset`, *ana.beats* e în echipa *Bass Pirates* cu *mihai_r* (*ioana.v* e invitată) și îi vede pe hartă pe *mihai_r* și *ioana.v*. Pozițiile demo expiră după 12 ore, iar `db:reset` le reîmprospătează. Dacă te loghezi ca *mihai_r* departe de festival, telefonul lui trimite locația reală și el dispare de pe harta Anei; folosește *Demo: teleport* dintr-o provocare ca să „fii” la festival.
+
 ## Structura proiectului
 
 | Cale | Ce este |
 |---|---|
 | `server/src/index.js` | API Express: reguli de joc, geofence, verificare AI, clasament, actualizări live (SSE) |
 | `server/src/auth.js` | Parole (scrypt), sesiuni cookie, protecție CSRF, limitarea încercărilor |
-| `server/src/routes/` | `auth.js` (conturi), `oauth.js` (login social), `profile.js`, `friends.js`, `claims.js` (predarea premiilor), `admin.js` (consola), `portal.js` (parteneri) |
+| `server/src/routes/` | `auth.js` (conturi), `oauth.js` (login social), `profile.js`, `friends.js`, `crews.js` (echipe, clasamentul prietenilor), `locations.js` (prietenii pe hartă), `claims.js` (predarea premiilor), `admin.js` (consola), `portal.js` (parteneri) |
 | `server/src/photo.js` | Curățarea pozelor de dovadă: JPEG fără metadate (EXIF / GPS), maxim 2048 px |
 | `server/src/audit.js` | Jurnalul de acțiuni |
 | `server/src/db.js`, `migrate.js` | Conexiunea la PostgreSQL și aplicarea migrațiilor |
@@ -180,6 +196,8 @@ Cererile către `/api` și `/uploads` sunt trimise automat la serverul de pe por
 | `sessions` | Sesiunile de login (hash-ul token-ului din cookie, expirare, dispozitiv) |
 | `friendships` | Prietenii și cereri (`pending` / `accepted`), una per pereche |
 | `social_accounts` | Conturile Facebook / Instagram legate de un utilizator |
+| `crews`, `crew_members` | Echipele de la un festival, membrii și invitațiile; punctul de întâlnire |
+| `live_locations` | Locația live împărțită cu prietenii (un rând per om, cât partajarea e pornită) |
 | `events` | Festivaluri, cu coordonate și status de aprobare |
 | `sub_events` | Artiști, panel-uri, scene, food court dintr-un festival |
 | `challenges` | Provocări: sursă (`official` / `sponsor` / `community` / `ai`), loc, rază, puncte, recompensă, verdictul AI |

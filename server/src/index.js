@@ -13,14 +13,15 @@ import { seedIfEmpty } from "./seed.js";
 import { audit, AI_ACTOR, SYSTEM_ACTOR } from "./audit.js";
 import {
   httpError, intId, currentUser, isStaff, haversine, userPoints, leaderboard,
-  CHALLENGE_COLUMNS, challengeWithStats, parseEventBody, canPublish, winsReward, broadcastStock,
+  CHALLENGE_COLUMNS, challengeWithStats, parseEventBody, visibleEvent,
 } from "./lib.js";
 import { ADMIN_USER, adminLoginEnabled, usingDefaultPassword, ensureAdminAccount } from "./admin-auth.js";
 import adminRoutes from "./routes/admin.js";
 import portalRoutes from "./routes/portal.js";
 import authRoutes from "./routes/auth.js";
 import friendRoutes from "./routes/friends.js";
-import claimRoutes from "./routes/claims.js";
+import crewRoutes from "./routes/crews.js";
+import locationRoutes, { startLocationCleanup } from "./routes/locations.js";
 import profileRoutes, { privateProfile } from "./routes/profile.js";
 import { socialProviders } from "./social.js";
 import { sharePage } from "./share-page.js";
@@ -47,13 +48,6 @@ const REVIEW_CONFIDENCE = Number(process.env.REVIEW_CONFIDENCE || 0.7);
 
 /** Câte generări de idei cu AI poate cere un cont în 15 minute. */
 const IDEAS_LIMIT = { fan: 10, staff: 30 };
-
-/** Festival vizibil în aplicație: aprobat. Proprietarul îl vede și cât e în așteptare. */
-async function visibleEvent(id, user) {
-  const e = await get("SELECT * FROM events WHERE id = $1", intId(id, "Event not found"));
-  if (!e || (e.status !== "approved" && e.organizer_id !== user?.id)) throw httpError(404, "Event not found");
-  return e;
-}
 
 // ---- conturi ----------------------------------------------------------------
 app.use("/api/auth", authRoutes);
@@ -442,6 +436,8 @@ app.get("/api/events/:id/stream", (req, res) => subscribe(intId(req.params.id, "
 // ---- admin + portalul organizatorilor -----------------------------------------
 app.use("/api/admin", adminRoutes);
 app.use("/api/portal", portalRoutes);
+// Echipe, clasamentul prietenilor și prietenii pe hartă (vezi routes/crews.js și routes/locations.js).
+app.use("/api/events/:id", crewRoutes, locationRoutes);
 app.use("/api", (_req, _res, next) => next(httpError(404, "Not found")));
 
 // ---- pagina publică a unei provocări rezolvate (pentru distribuire) ----------
@@ -480,6 +476,7 @@ try {
   await checkAdminAccount();
   await seedIfEmpty();
   startSessionCleanup();
+  startLocationCleanup();
 } catch (err) {
   console.error(`\n❌ ${err.message}\n`);
   await pool.end().catch(() => {});

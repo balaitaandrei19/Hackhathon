@@ -4,18 +4,23 @@ import { useAuth, isPartner } from "../auth.jsx";
 import { TABS } from "../constants.js";
 import { useGeo } from "../hooks/useGeo.js";
 import { useLiveEvents } from "../hooks/useLiveEvents.js";
+import { useSocial } from "../hooks/useSocial.js";
+import { distanceMeters } from "../lib/format.js";
 import { getQueryParam, setQueryParam } from "../router.jsx";
 import { CountUp, Skeleton } from "../ui/bits.jsx";
 import { useToast } from "../ui/Toasts.jsx";
 import CreateQuestSheet from "./CreateQuestSheet.jsx";
 import EventMap from "./EventMap.jsx";
 import HypeTab from "./HypeTab.jsx";
+import MeetSheet from "./MeetSheet.jsx";
 import ProfileTab from "./ProfileTab.jsx";
 import QuestList from "./QuestList.jsx";
 import QuestSheet from "./QuestSheet.jsx";
 import RankTab from "./RankTab.jsx";
 
 const TAB_IDS = TABS.map(([id]) => id);
+/** Ca pe server: departe de festival, prietenii nu-ți văd poziția. */
+const FESTIVAL_RADIUS_M = 5000;
 
 /** Ecranul unui eveniment: antet, 5 tab-uri, butonul ＋, panourile și actualizările live. */
 export default function EventView({ eventId, aiOn, onBack, onView }) {
@@ -27,11 +32,13 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
   const [direction, setDirection] = useState(1);
   const [selectedId, setSelectedId] = useState(null);
   const [draft, setDraft] = useState(null);       // locul ales pentru o provocare nouă
-  const [picking, setPicking] = useState(false);  // aștept o atingere pe hartă
+  const [picking, setPicking] = useState(null);   // aștept o atingere pe hartă: "quest" | "meet"
+  const [meetDraft, setMeetDraft] = useState(null); // locul ales pentru punctul de întâlnire
   const [ticker, setTicker] = useState(null);     // ultima activitate live
   const [gain, setGain] = useState(null);         // „+80” care plutește peste puncte
   const prevPoints = useRef(null);
   const geo = useGeo();
+  const social = useSocial(eventId, geo.location);
 
   const load = useCallback(
     () => api.get(`/api/events/${eventId}`).then(setEv).catch((e) => setError(e.message)),
@@ -97,8 +104,28 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
       return;
     }
     setTab("map");
-    setPicking(true);
+    setPicking("quest");
     toast("Tap the map where your quest should live", { icon: "📍" });
+  }
+
+  /** Din tab-ul Rank → Crews: alegi pe hartă unde se întâlnește echipa. */
+  function startMeetPick() {
+    setTab("map");
+    setPicking("meet");
+    toast("Tap the map where your crew should meet", { icon: "🚩" });
+  }
+
+  async function toggleSharing() {
+    const on = !social.sharing;
+    try {
+      await social.setSharing(on);
+      toast(
+        on ? "Friends and your crew can now see you on this map, only while you're at the festival." : "You're hidden from the map.",
+        { icon: on ? "👥" : "🙈", kind: on ? "ok" : "", ms: on ? 5000 : 3000 }
+      );
+    } catch (err) {
+      toast(err.message, { icon: "⚠️", kind: "err" });
+    }
   }
 
   return (
@@ -139,24 +166,42 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
               location={geo.location}
               selectedId={selectedId}
               onSelect={setSelectedId}
-              pickMode={picking}
+              pickMode={!!picking}
               draft={draft}
+              social={social.data}
+              meetDraft={social.data?.crew ? meetDraft : null}
               onPick={(at) => {
-                setPicking(false);
-                setDraft({ ...at });
+                if (picking === "meet") setMeetDraft({ ...at, label: social.data?.crew?.meet?.label });
+                else setDraft({ ...at });
+                setPicking(null);
               }}
             />
           )}
           {tab === "quests" && <QuestList ev={ev} location={geo.location} onSelect={setSelectedId} />}
           {tab === "hype" && <HypeTab ev={ev} hypeFor={hypeFor} onRated={load} />}
-          {tab === "rank" && <RankTab ev={ev} />}
+          {tab === "rank" && (
+            <RankTab ev={ev} invites={social.data?.invites || 0} onView={onView} onPickMeet={startMeetPick} onCrewChange={social.reload} />
+          )}
           {tab === "me" && <ProfileTab eventId={ev.id} onView={onView} />}
         </div>
 
         {tab === "map" && (
           <div className="map-overlay">
             <LocationChip geo={geo} />
-            {picking && <button className="chip warn" onClick={() => setPicking(false)}>Cancel placing ✕</button>}
+            {social.data && (
+              <ShareChip
+                sharing={social.sharing}
+                busy={social.busy}
+                away={!!geo.location && distanceMeters(geo.location, ev) > FESTIVAL_RADIUS_M}
+                friendsHere={social.data.people.length}
+                onToggle={toggleSharing}
+              />
+            )}
+            {picking && (
+              <button className="chip warn" onClick={() => setPicking(null)}>
+                {picking === "meet" ? "Cancel meet point ✕" : "Cancel placing ✕"}
+              </button>
+            )}
           </div>
         )}
         {(tab === "map" || tab === "quests") && !picking && (
@@ -171,6 +216,7 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
         {TABS.map(([id, icon, label]) => (
           <button key={id} className={tab === id ? "on" : ""} onClick={() => setTab(id)} aria-current={tab === id ? "page" : undefined}>
             <span className="tab-ico">{icon}</span>
+            {id === "rank" && social.data?.invites > 0 && <i className="tab-dot" aria-label="Crew invite" />}
             <small>{label}</small>
           </button>
         ))}
@@ -187,6 +233,19 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
           onDeleted={() => { setSelectedId(null); load(); }}
         />
       )}
+      {meetDraft && social.data?.crew && (
+        <MeetSheet
+          ev={ev}
+          crew={social.data.crew}
+          at={meetDraft}
+          onClose={() => setMeetDraft(null)}
+          onSaved={() => {
+            setMeetDraft(null);
+            social.reload();
+            toast("Flag dropped. Your crew can see it on the map.", { icon: "🚩", kind: "ok" });
+          }}
+        />
+      )}
       {draft && (
         <CreateQuestSheet
           ev={ev}
@@ -201,6 +260,19 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
         />
       )}
     </div>
+  );
+}
+
+/** Partajarea locației cu prietenii: pornită / oprită, câți prieteni se văd pe hartă. */
+function ShareChip({ sharing, busy, away, friendsHere, onToggle }) {
+  const count = friendsHere > 0 ? ` · ${friendsHere} on map` : "";
+  if (!sharing) {
+    return <button className="chip" disabled={busy} onClick={onToggle}>👥 Share location{count}</button>;
+  }
+  return (
+    <button className={`chip ${away ? "warn" : "on"}`} disabled={busy} onClick={onToggle} title="Stop sharing your location">
+      {away ? "🙈 Hidden: away from festival" : `📡 Sharing${count}`} · stop
+    </button>
   );
 }
 

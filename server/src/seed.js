@@ -50,6 +50,7 @@ export async function seedIfEmpty() {
     await friends(1, 3);
     await friends(2, 4);
     await friends(5, 0, "pending");
+    await friends(4, 5);
 
     const event = (name, kind, description, venue, lat, lng, starts, ends, emoji) =>
       insertId(
@@ -109,6 +110,33 @@ export async function seedIfEmpty() {
     await subm(fans[3], ids[3].id, ids[3].points, 20);
     await subm(fans[2], ids[3].id, ids[3].points, 10);
     await subm(fans[5], ids[4].id, ids[4].points, 5);
+
+    // Echipe: „Bass Pirates” (ana.beats + mihai_r, ioana.v invitată) și „Night Owls” (cristina + vlad.on.tour).
+    const crew = (name, emoji, members, invited = [], meet = null) => insertId(
+      `INSERT INTO crews (event_id, name, emoji, created_by, meet_lat, meet_lng, meet_label, meet_by, meet_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $5::float8 IS NULL THEN NULL ELSE now() END)`,
+      ev, name, emoji, members[0], meet?.[0] ?? null, meet?.[1] ?? null, meet?.[2] ?? null, meet ? members[0] : null
+    ).then(async (id) => {
+      for (const m of members) {
+        await run("INSERT INTO crew_members (crew_id, event_id, user_id, status, joined_at) VALUES ($1, $2, $3, 'member', now())", id, ev, m);
+      }
+      for (const m of invited) {
+        await run("INSERT INTO crew_members (crew_id, event_id, user_id, status, invited_by) VALUES ($1, $2, $3, 'invited', $4)", id, ev, m, members[0]);
+      }
+      return id;
+    });
+    await crew("Bass Pirates", "🏴‍☠️", [fans[0], fans[1]], [fans[2]], [44.4699, 26.0815, "By the sound tower"]);
+    await crew("Night Owls", "🦉", [fans[4], fans[5]]);
+
+    // Prieteni care își arată locația pe hartă (pozițiile expiră după 12 h: `npm run db:reset` le reîmprospătează).
+    const share = (userId, lat, lng, minsAgo) => run(
+      "INSERT INTO live_locations (user_id, event_id, lat, lng, accuracy_m, updated_at) VALUES ($1, $2, $3, $4, 12, now() - make_interval(mins => $5))",
+      userId, ev, lat, lng, minsAgo
+    );
+    await share(fans[1], 44.4706, 26.0797, 1);   // mihai_r, lângă Main Stage
+    await share(fans[2], 44.4712, 26.0838, 3);   // ioana.v, lângă inima uriașă
+    await share(fans[3], 44.4720, 26.0815, 40);  // drumandbass_dan, acum 40 de minute
+    await share(fans[5], 44.4693, 26.0802, 2);   // vlad.on.tour, lângă Lake Deck
 
     const rate = (u, subId, stars, comment) =>
       run(
