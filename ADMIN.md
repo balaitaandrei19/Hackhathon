@@ -33,7 +33,7 @@ ADMIN_PASSWORD=parola-ta
 | **Review queue** | Aprobi sau respingi, cu o notă opțională salvată în jurnal: cereri de cont de partener, festivaluri noi, provocări și poze semnalate de AI |
 | **Festivals** | Toate festivalurile cu statusul lor; *New festival* publică direct unul (cu pin pe hartă) |
 | **People** | Toate conturile; *Create partner account* (cu parolă generată), *Reset password*, *Disable / Enable*, schimbarea rolului |
-| **Activity log** | Jurnalul complet, cu filtre (Accounts, Festivals, Quests, Photos), după cine a acționat și căutare |
+| **Activity log** | Jurnalul complet, cu filtre (Accounts, care include și prietenii și echipele, Festivals, Quests, Photos), după cine a acționat și căutare |
 
 ---
 
@@ -106,6 +106,7 @@ Fiecare acțiune se scrie în tabela `audit_log`, cu momentul, cine a acționat 
 | `account.profile_updated`, `account.avatar_changed` | profil schimbat (doar numele câmpurilor, fără valori) |
 | `account.social_linked`, `account.social_unlinked` | cont Facebook / Instagram legat sau dezlegat |
 | `friend.requested`, `friend.accepted`, `friend.removed` | cereri de prietenie, acceptări, ștergeri |
+| `crew.created`, `crew.invited`, `crew.joined`, `crew.left`, `crew.meet_set` | echipe (pozițiile de pe hartă nu se scriu niciodată în jurnal) |
 | `partner.requested`, `partner.approved`, `partner.rejected` | cereri de cont de partener |
 | `account.created`, `account.password_reset`, `account.disabled`, `account.enabled`, `role.changed` | acțiunile adminului pe conturi |
 | `event.requested`, `event.approved`, `event.rejected`, `event.created`, `subevent.created` | festivaluri și lineup |

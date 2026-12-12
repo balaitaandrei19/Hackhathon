@@ -18,6 +18,39 @@ const stageIcon = (label) =>
 
 const draftIcon = questIcon("#ffffff", "＋", { selected: true });
 
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** „acum”, „4m”, „2h” — de când n-a mai trimis poziția. */
+export const seenAgo = (s) => (s < 120 ? "now" : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`);
+/** După 15 minute fără poziție nouă, pinul pălește: poate s-a mutat de atunci. */
+const STALE_S = 15 * 60;
+
+// Aceeași iconiță pentru același HTML: altfel Leaflet ar reconstrui pinul (și animația) la fiecare randare.
+const iconCache = new Map();
+const cachedIcon = (html, size, anchor) => {
+  let icon = iconCache.get(html);
+  if (!icon) {
+    if (iconCache.size > 300) iconCache.clear();
+    icon = L.divIcon({ className: "", html, iconSize: size, iconAnchor: anchor });
+    iconCache.set(html, icon);
+  }
+  return icon;
+};
+
+const friendIcon = (p) =>
+  cachedIcon(
+    `<div class="friend-pin ${p.crew ? "crew" : ""} ${p.age_s > STALE_S ? "stale" : ""}">
+      <div class="friend-ava">${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="">` : esc(p.name[0].toUpperCase())}</div>
+      <span class="friend-name">${esc(p.name)} · ${seenAgo(p.age_s)}</span></div>`,
+    [36, 36], [18, 18]
+  );
+
+const meetIcon = (label, draft) =>
+  cachedIcon(
+    `<div class="meet-pin ${draft ? "draft" : ""}"><i class="meet-ring"></i><div class="meet-flag">🚩</div><span class="meet-label">${esc(label || "Meet here")}</span></div>`,
+    [40, 40], [20, 36]
+  );
+
 /** În modul „plasează provocarea”, o atingere pe hartă alege locul. */
 function PickOnClick({ enabled, onPick }) {
   useMapEvents({ click: (e) => enabled && onPick({ lat: e.latlng.lat, lng: e.latlng.lng }) });
@@ -27,8 +60,11 @@ function PickOnClick({ enabled, onPick }) {
 /**
  * Harta evenimentului: scenele, provocările (pin colorat după tip, ✓ dacă e rezolvată),
  * raza provocării selectate, locul ales pentru o provocare nouă și poziția ta.
+ * `social`: prietenii care își arată locația și punctul de întâlnire al echipei (vezi useSocial).
+ * `meetDraft`: locul ales pentru un punct de întâlnire nou, cât timp panoul lui e deschis.
  */
-export default function EventMap({ ev, location, selectedId, onSelect, pickMode, onPick, draft }) {
+export default function EventMap({ ev, location, selectedId, onSelect, pickMode, onPick, draft, social, meetDraft }) {
+  const meet = meetDraft || social?.crew?.meet;
   // O singură etichetă pentru fiecare loc (mai mulți artiști pot cânta pe aceeași scenă).
   const stages = [];
   const seen = new Set();
@@ -72,6 +108,18 @@ export default function EventMap({ ev, location, selectedId, onSelect, pickMode,
         );
       })}
       {draft?.lat && <Marker position={[draft.lat, draft.lng]} icon={draftIcon} />}
+      {social?.people.map((p) => (
+        <Marker key={`f${p.id}`} position={[p.lat, p.lng]} icon={friendIcon(p)} interactive={false} zIndexOffset={p.crew ? 300 : 200} />
+      ))}
+      {meet && (
+        <Marker
+          key={meetDraft ? "meet-draft" : `meet-${meet.at}`}
+          position={[meet.lat, meet.lng]}
+          icon={meetIcon(meet.label, !!meetDraft)}
+          interactive={false}
+          zIndexOffset={400}
+        />
+      )}
       {location && <Marker position={[location.lat, location.lng]} icon={youIcon} interactive={false} />}
     </MapContainer>
   );
