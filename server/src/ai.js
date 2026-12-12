@@ -1,4 +1,5 @@
-// All Claude-powered features: photo verification, quest generation, hype aggregation.
+// All AI features: photo verification, quest generation, moderation, hype aggregation.
+// Provider: Gemini if GEMINI_API_KEY is set, otherwise Claude if it has credentials.
 // Falls back to a deterministic mock when no credentials are configured, so the app
 // still demos end-to-end offline.
 import Anthropic from "@anthropic-ai/sdk";
@@ -6,21 +7,25 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { geminiEnabled, geminiJSON } from "./gemini.js";
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-5";
 
-function hasCredentials() {
-  if (process.env.AI_MODE === "mock") return false;
+function hasClaudeCredentials() {
   if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) return true;
   // `ant auth login` stores a profile the SDK picks up automatically
   return fs.existsSync(path.join(os.homedir(), ".config", "anthropic"));
 }
 
-export const aiEnabled = hasCredentials();
-const client = aiEnabled ? new Anthropic() : null;
+/** „Gemini”, „Claude” sau null (mod mock). */
+export const aiName =
+  process.env.AI_MODE === "mock" ? null : geminiEnabled ? "Gemini" : hasClaudeCredentials() ? "Claude" : null;
+export const aiEnabled = aiName !== null;
+const client = aiName === "Claude" ? new Anthropic() : null;
 
 /** One structured-output call. Returns parsed JSON or throws. */
 async function askJSON({ system, content, schema, effort = "low", maxTokens = 4000 }) {
+  if (aiName === "Gemini") return geminiJSON({ system, content, schema, effort, maxTokens });
   const response = await client.beta.messages.create({
     model: MODEL,
     max_tokens: maxTokens,
@@ -69,7 +74,7 @@ export async function verifySubmission({ challenge, event, imageBuffer, mediaTyp
       : {
           approved: true,
           confidence: 0.9,
-          reason: "Mock verifier: photo received and location matches (set ANTHROPIC_API_KEY for real AI checks).",
+          reason: "Mock verifier: photo received and location matches (add an AI key on the server for real checks).",
           detected: [],
           mock: true,
         };
@@ -92,7 +97,10 @@ export async function verifySubmission({ challenge, event, imageBuffer, mediaTyp
         "Does this photo satisfy the proof requirement?",
     },
   ];
-  return askJSON({ system, content, schema: verifySchema, effort: "low" });
+  const verdict = await askJSON({ system, content, schema: verifySchema, effort: "low" });
+  // Unele modele răspund cu procente (95 în loc de 0.95).
+  const c = verdict.confidence;
+  return { ...verdict, confidence: Math.max(0, Math.min(1, c > 1 ? c / 100 : c)) };
 }
 
 // ---------------------------------------------------------------------------

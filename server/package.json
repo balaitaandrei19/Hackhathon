@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/index.js",
     "dev": "node --disable-warning=ExperimentalWarning --watch --env-file-if-exists=.env src/index.js",
+    "ai:check": "node --env-file-if-exists=.env scripts/check-ai.js",
     "db:migrate": "node --env-file-if-exists=.env src/migrate.js",
     "db:reset": "node --env-file-if-exists=.env scripts/reset-db.js",
     "db:import-sqlite": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/import-sqlite.js"

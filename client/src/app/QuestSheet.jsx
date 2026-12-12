@@ -135,7 +135,7 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
               {busy && (
                 <div className="scan">
                   <div className="scanline" />
-                  <span>{aiOn ? "Claude is checking your photo…" : "Verifying…"}</span>
+                  <span>{aiOn ? "AI is checking your photo…" : "Verifying…"}</span>
                 </div>
               )}
             </div>

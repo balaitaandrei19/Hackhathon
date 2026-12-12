@@ -2,13 +2,13 @@
 
 Aplicație socială gamificată care transformă orice eveniment live (festivaluri, concerte, convenții, evenimente în oraș) într-o hartă interactivă cu provocări (quest-uri).
 
-- **Fanii** își fac cont (nume + parolă) și rămân logați 30 de zile. Rezolvă provocări la fața locului cu o fotografie, verificată după locație (geofence) și de AI (Claude vision). Strâng puncte, urcă în clasament și deblochează recompense.
+- **Fanii** își fac cont (nume + parolă) și rămân logați 30 de zile. Rezolvă provocări la fața locului cu o fotografie, verificată după locație (geofence) și de AI. Strâng puncte, urcă în clasament și deblochează recompense.
 - **Partenerii** (organizatori și sponsori) au conturi separate, private, pe `/partners`. Conturile sunt cerute și aprobate de admin, sau create direct de admin cu o parolă generată. Partenerii pun festivaluri pe hartă (cu aprobare) și publică provocări oficiale sau sponsorizate.
 - **Adminul** (`/admin`) aprobă partenerii și festivalurile, decide ce a semnalat AI-ul, gestionează conturile și citește **jurnalul** cu tot ce s-a întâmplat. Detalii în [`ADMIN.md`](ADMIN.md).
 - **AI-ul** verifică pozele și provocările create de fani: le aprobă, le trimite la admin sau le elimină. Tot AI-ul generează idei de provocări și calculează un **scor de hype live** din recenzii.
 - Fanii își pot face propriile provocări și le pot distribui pe **TikTok / Instagram**, ca imagine de tip story.
 
-**Stack:** Node.js + Express 5 · **PostgreSQL 16** · React 19 + Leaflet (Vite) · Claude API · Docker Compose
+**Stack:** Node.js + Express 5 · **PostgreSQL 16** · React 19 + Leaflet (Vite) · Gemini sau Claude API · Docker Compose
 
 ## Cele trei zone ale aplicației
 
@@ -102,7 +102,7 @@ QR-ul conține adresa de la care fanul a deschis aplicația. Dacă o deschide pe
 | `server/src/db.js`, `migrate.js` | Conexiunea la PostgreSQL și aplicarea migrațiilor |
 | `server/db/migrations/` | Schema bazei de date, în fișiere `.sql` numerotate |
 | `server/src/seed.js` | Datele demo (se pun doar dacă baza e goală) |
-| `server/src/hype.js`, `ai.js`, `live.js` | Scorul de hype, apelurile către Claude, Server-Sent Events |
+| `server/src/hype.js`, `ai.js`, `gemini.js`, `live.js` | Scorul de hype, apelurile AI (Claude / Gemini), Server-Sent Events |
 | `server/scripts/` | `reset-db.js` (revenire la datele demo), `import-sqlite.js` (import din vechea bază SQLite) |
 | `client/src/` | Interfața React: `app/` (fani), `partners/`, `admin/`, `ui/` (componente comune), `styles/` |
 | `client/dist/` | Interfața construită (`npm run build`), servită de server |
@@ -251,13 +251,18 @@ Parametrii se scriu `$1, $2, ...` și se trimit separat. Nu lipi niciodată date
 
 ### AI
 
-Fără credențiale, serverul rulează în **mod mock**: reguli simple pentru provocări, iar pozele din zona provocării sunt în general acceptate. Pentru AI real, pune cheia în `server/.env`:
+Fără cheie, serverul rulează în **mod mock**: reguli simple pentru provocări, iar pozele din zona provocării sunt în general acceptate.
 
-```
-ANTHROPIC_API_KEY=sk-ant-...
-```
+**Gratuit, cu Gemini:**
+1. Creează o cheie la https://aistudio.google.com/apikey, într-un proiect **fără facturare activată**.
+2. Pune-o în `server/.env`: `GEMINI_API_KEY=...`
+3. Verifică: `npm run ai:check`, apoi repornește serverul. Terminalul trebuie să arate `AI: Gemini`.
 
-Repornește serverul. Terminalul trebuie să arate `AI: Claude`. Modelul implicit este `claude-opus-5-5` (se poate schimba cu `CLAUDE_MODEL`).
+Modelul implicit e `gemini-3.5-flash-lite` (se schimbă cu `GEMINI_MODEL`). Planul gratuit are limite de cereri pe minut și pe zi. Când sunt depășite, pozele și provocările fanilor merg la admin, iar *Ideas* cere să încerci mai târziu.
+
+⚠️ Pe planul gratuit, Google poate folosi conținutul trimis, **inclusiv pozele participanților**, ca să-și îmbunătățească produsele. La un eveniment real folosiți planul plătit sau anunțați participanții.
+
+**Cu Claude:** lasă `GEMINI_API_KEY` gol și pune `ANTHROPIC_API_KEY=sk-ant-...` (modelul se schimbă cu `CLAUDE_MODEL`). Dacă există ambele chei, se folosește Gemini. `AI_MODE=mock` forțează modul mock.
 
 ## Limitări cunoscute (prototip de hackathon)
 
