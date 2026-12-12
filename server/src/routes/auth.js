@@ -15,13 +15,15 @@ import {
   hashPassword, verifyPassword, burnPasswordCheck, validateName, validatePassword, publicUser,
   startSession, endSession, endAllSessions, rateLimit,
 } from "../auth.js";
+import oauthRoutes from "./oauth.js";
 import { checkCredentials, ensureAdminAccount, adminLoginEnabled } from "../admin-auth.js";
 
 const router = Router();
+router.use("/oauth", oauthRoutes);
 const STAFF = ["organizer", "sponsor"];
 
 const findByName = (name) =>
-  get("SELECT * FROM users WHERE lower(name) = lower($1) ORDER BY (name = $1) DESC LIMIT 1", name);
+  get("SELECT * FROM users WHERE lower(name) = lower($1)", name.normalize("NFC")); // unic: vezi 004_*.sql
 
 // ---- cont nou de participant -----------------------------------------------------------------------
 router.post("/register", async (req, res) => {
@@ -32,7 +34,7 @@ router.post("/register", async (req, res) => {
   rateLimit.fail(`register:${req.ip}`); // limită și pentru conturi create în masă
   const user = (await run(
     `INSERT INTO users (name, role, status, password_hash) VALUES ($1, 'attendee', 'active', $2)
-     ON CONFLICT (name) DO NOTHING RETURNING *`, name, await hashPassword(password)
+     ON CONFLICT DO NOTHING RETURNING *`, name, await hashPassword(password)
   )).rows[0];
   if (!user) throw httpError(409, "That name is taken — pick another one");
   await startSession(req, res, user);
@@ -68,6 +70,9 @@ router.post("/login", async (req, res) => {
   if (user.role === "admin") return fail(403, "Admins sign in at /admin", { redirect: "/admin" });
 
   if (!user.password_hash) {
+    // Cont făcut prin Facebook / Instagram: fără verificarea asta, oricine știe numele i-ar putea alege parola.
+    const social = await get("SELECT provider FROM social_accounts WHERE user_id = $1 LIMIT 1", user.id);
+    if (social) return fail(403, `This account signs in with ${social.provider === "facebook" ? "Facebook" : "Instagram"}.`);
     // Cont creat înainte de parole: un participant își alege acum parola; un partener o cere adminului.
     if (STAFF.includes(user.role)) return fail(403, "This partner account has no password yet. Ask an admin to reset it.");
     validatePassword(password);
@@ -110,7 +115,7 @@ router.post("/partner-request", async (req, res) => {
   rateLimit.fail(`partner:${req.ip}`);
   const user = (await run(
     `INSERT INTO users (name, role, org_name, status, password_hash, contact, request_note)
-     VALUES ($1, $2, $3, 'pending', $4, $5, $6) ON CONFLICT (name) DO NOTHING RETURNING *`,
+     VALUES ($1, $2, $3, 'pending', $4, $5, $6) ON CONFLICT DO NOTHING RETURNING *`,
     name, role, org, await hashPassword(password), contact, note
   )).rows[0];
   if (!user) throw httpError(409, "That name is taken — pick another one");
@@ -121,14 +126,11 @@ router.post("/partner-request", async (req, res) => {
 // ---- admin ---------------------------------------------------------------------------------------------
 router.post("/admin-login", async (req, res) => {
   if (!adminLoginEnabled) throw httpError(503, "Admin login is disabled: set ADMIN_PASSWORD on the server");
-  rateLimit.check(`admin:${req.ip}`);
   const { username = "", password = "" } = req.body || {};
   if (!checkCredentials(username, password)) {
-    rateLimit.fail(`admin:${req.ip}`);
     await audit({ action: "admin.login_failed", details: { username: String(username).slice(0, 40), ip: req.ip } });
     throw httpError(401, "Wrong username or password");
   }
-  rateLimit.clear(`admin:${req.ip}`);
   const admin = await ensureAdminAccount();
   if (!admin) throw httpError(409, "A regular user already has the admin name — set another ADMIN_USER in server/.env");
   await startSession(req, res, admin);
@@ -150,12 +152,13 @@ router.post("/password", async (req, res) => {
   if (!u) throw httpError(401, "Sign in first");
   if (u.role === "admin") throw httpError(403, "The admin password is set in server/.env");
   rateLimit.check(`password:${u.id}`);
-  if (!(await verifyPassword(String(req.body?.current ?? ""), u.password_hash))) {
+  // Conturile făcute prin Facebook / Instagram nu au încă parolă: își aleg una fără „parola curentă”.
+  if (u.password_hash && !(await verifyPassword(String(req.body?.current ?? ""), u.password_hash))) {
     rateLimit.fail(`password:${u.id}`);
     throw httpError(401, "Your current password is wrong");
   }
   const next = validatePassword(req.body?.next);
-  if (next === req.body?.current) throw httpError(400, "Pick a different password");
+  if (u.password_hash && next === req.body?.current) throw httpError(400, "Pick a different password");
   const user = (await run(
     "UPDATE users SET password_hash = $2, must_change_password = false WHERE id = $1 RETURNING *", u.id, await hashPassword(next)
   )).rows[0];

@@ -54,7 +54,7 @@ export function generatePassword() {
 
 // ---- validare -----------------------------------------------------------------------------------
 export function validateName(raw) {
-  const name = String(raw ?? "").trim().replace(/\s+/g, " ");
+  const name = String(raw ?? "").normalize("NFC").trim().replace(/\s+/g, " ");
   if (name.length < 2 || name.length > 32) throw httpError(400, "Name must be 2–32 characters");
   if (!/^[\p{L}\p{N} ._\-']+$/u.test(name)) throw httpError(400, "Use letters, numbers, spaces, dots, dashes or underscores");
   return name;
@@ -73,13 +73,15 @@ export const publicUser = (u) => u && {
   name: u.name,
   role: u.role,
   org_name: u.org_name,
+  avatar_url: u.avatar_url,
+  has_password: !!u.password_hash,
   status: u.status,
   must_change_password: u.must_change_password,
   created_at: u.created_at,
 };
 
 // ---- cookie ---------------------------------------------------------------------------------------
-function parseCookies(header = "") {
+export function parseCookies(header = "") {
   const out = {};
   for (const part of header.split(";")) {
     const i = part.indexOf("=");

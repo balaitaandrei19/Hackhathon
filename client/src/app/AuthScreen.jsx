@@ -3,12 +3,13 @@ import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { Link } from "../router.jsx";
 import { Button, ErrorText, Field, LogoPin, PasswordField, Segmented } from "../ui/bits.jsx";
+import { SocialButtons } from "../ui/SocialButtons.jsx";
 import { useToast } from "../ui/Toasts.jsx";
 
 const ORBIT = ["🎧", "🎤", "🕹️", "🎪", "📸", "🔥"];
 
 /** Prima pagină pentru cine nu e logat: intrare în cont sau cont nou (nume + parolă). */
-export default function AuthScreen() {
+export default function AuthScreen({ providers }) {
   const { setUser } = useAuth();
   const toast = useToast();
   const [mode, setMode] = useState("login");
@@ -59,7 +60,7 @@ export default function AuthScreen() {
           onChange={(m) => { setMode(m); setError(""); setRedirect(null); }}
           options={[{ value: "login", label: "Sign in" }, { value: "register", label: "Create account" }]}
         />
-        <Field label="Your name">
+        <Field label="Username" hint={mode === "register" ? "Unique: friends use it to find you." : undefined}>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. ana.beats" autoComplete="username" maxLength={32} autoFocus required />
         </Field>
         <PasswordField
@@ -79,6 +80,8 @@ export default function AuthScreen() {
         <Button className="primary block" busy={busy} disabled={!name.trim() || !password}>
           {mode === "login" ? "Sign in" : "Create my account"}
         </Button>
+        {providers.length > 0 && <div className="or">or</div>}
+        <SocialButtons providers={providers} />
         <p className="small muted center">
           Demo fan: <code>ana.beats</code> / <code>questmap</code>
         </p>

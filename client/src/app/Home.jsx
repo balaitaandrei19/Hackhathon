@@ -8,16 +8,18 @@ import { CountUp, Empty, Skeleton, stagger } from "../ui/bits.jsx";
 import HypeMeter from "../ui/HypeMeter.jsx";
 
 /** Pagina principală: salutul, nivelul tău și evenimentele (doar cele aprobate de admin). */
-export default function Home({ aiOn, onOpen }) {
+export default function Home({ aiOn, onOpen, onView }) {
   const { user, logout } = useAuth();
   const [events, setEvents] = useState(null);
   const [me, setMe] = useState(null);
   const [error, setError] = useState("");
+  const [requests, setRequests] = useState(0); // cereri de prietenie primite
   const [menu, setMenu] = useState(false);
 
   useEffect(() => {
     api.get("/api/events").then(setEvents).catch((e) => setError(e.message));
     api.get("/api/me").then(setMe).catch(() => {});
+    api.get("/api/friends").then((f) => setRequests(f.incoming.length)).catch(() => {});
   }, []);
 
   const points = me?.points ?? 0;
@@ -29,7 +31,8 @@ export default function Home({ aiOn, onOpen }) {
         <div className="brand">Quest<span className="grad-text">Map</span></div>
         <div className="menu-wrap">
           <button className="avatar-btn" onClick={() => setMenu((m) => !m)} aria-label="Account menu" aria-expanded={menu}>
-            {user.name[0].toUpperCase()}
+            {user.avatar_url ? <img src={user.avatar_url} alt="" /> : user.name[0].toUpperCase()}
+            {requests > 0 && <span className="badge">{requests}</span>}
           </button>
           {menu && (
             <>
@@ -39,6 +42,8 @@ export default function Home({ aiOn, onOpen }) {
                   <b>{user.name}</b>
                   <span className={`pill ${user.role}`}>{user.role}</span>
                 </div>
+                <button className="menu-item" onClick={() => onView("account")}>👤 My account</button>
+                <button className="menu-item" onClick={() => onView("friends")}>👥 Friends{requests > 0 && <span className="badge">{requests}</span>}</button>
                 {isPartner(user) && <Link to="/partners" className="menu-item">🎪 Partner portal</Link>}
                 <button className="menu-item danger" onClick={logout}>⎋ Sign out</button>
               </div>

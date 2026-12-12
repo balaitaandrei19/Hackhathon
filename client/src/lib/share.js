@@ -129,3 +129,9 @@ export async function shareOrDownload({ blob, caption }) {
   await navigator.clipboard?.writeText(`${caption.text} ${caption.url}`).catch(() => {});
   return "downloaded";
 }
+
+/** Deschide fereastra Facebook cu pagina publică a provocării rezolvate (poza vine din etichetele Open Graph). */
+export function shareToFacebook(submissionId) {
+  const url = `${location.origin}/s/${submissionId}`;
+  window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, "_blank", "noopener,width=640,height=640");
+}

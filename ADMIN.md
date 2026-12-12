@@ -20,7 +20,7 @@ ADMIN_PASSWORD=parola-ta
 - **În dezvoltare,** fără `ADMIN_PASSWORD`, parola e `admin`. Serverul te avertizează în terminal.
 - **În producție** (`NODE_ENV=production`, adică în Docker sau pe Render), fără `ADMIN_PASSWORD` panoul de admin e dezactivat.
 - Parola de admin nu se salvează în baza de date. După login, adminul primește aceeași sesiune cookie ca orice cont.
-- După 10 încercări greșite de pe același IP, login-ul se blochează 15 minute. Toate încercările ajung în jurnal.
+- Login-ul de admin nu are limită de încercări, deci pune o parolă puternică înainte de a publica aplicația. Toate încercările ajung în jurnal.
 - Numele contului de admin e rezervat: nimeni nu poate crea un cont de fan sau de partener cu el.
 
 ---
@@ -103,6 +103,9 @@ Fiecare acțiune se scrie în tabela `audit_log`, cu momentul, cine a acționat 
 |---|---|
 | `user.created`, `auth.login`, `auth.login_failed`, `auth.logout` | conturi noi de fan, login-uri (reușite sau nu), logout |
 | `account.password_changed`, `account.password_set` | parolă schimbată de utilizator / aleasă pentru un cont vechi |
+| `account.profile_updated`, `account.avatar_changed` | profil schimbat (doar numele câmpurilor, fără valori) |
+| `account.social_linked`, `account.social_unlinked` | cont Facebook / Instagram legat sau dezlegat |
+| `friend.requested`, `friend.accepted`, `friend.removed` | cereri de prietenie, acceptări, ștergeri |
 | `partner.requested`, `partner.approved`, `partner.rejected` | cereri de cont de partener |
 | `account.created`, `account.password_reset`, `account.disabled`, `account.enabled`, `role.changed` | acțiunile adminului pe conturi |
 | `event.requested`, `event.approved`, `event.rejected`, `event.created`, `subevent.created` | festivaluri și lineup |

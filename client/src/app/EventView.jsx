@@ -18,7 +18,7 @@ import RankTab from "./RankTab.jsx";
 const TAB_IDS = TABS.map(([id]) => id);
 
 /** Ecranul unui eveniment: antet, 5 tab-uri, butonul ＋, panourile și actualizările live. */
-export default function EventView({ eventId, aiOn, onBack }) {
+export default function EventView({ eventId, aiOn, onBack, onView }) {
   const { user } = useAuth();
   const toast = useToast();
   const [ev, setEv] = useState(null);
@@ -149,7 +149,7 @@ export default function EventView({ eventId, aiOn, onBack }) {
           {tab === "quests" && <QuestList ev={ev} location={geo.location} onSelect={setSelectedId} />}
           {tab === "hype" && <HypeTab ev={ev} hypeFor={hypeFor} onRated={load} />}
           {tab === "rank" && <RankTab ev={ev} />}
-          {tab === "me" && <ProfileTab eventId={ev.id} />}
+          {tab === "me" && <ProfileTab eventId={ev.id} onView={onView} />}
         </div>
 
         {tab === "map" && (

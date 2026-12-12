@@ -42,6 +42,15 @@ export async function seedIfEmpty() {
       fans.push(await user(n, "attendee"));
     }
 
+    // Câteva prietenii, ca lista și sugestiile să nu fie goale la demo.
+    const friends = (a, b, status = "accepted") =>
+      run("INSERT INTO friendships (requester_id, addressee_id, status) VALUES ($1, $2, $3)", fans[a], fans[b], status);
+    await friends(0, 1);
+    await friends(0, 2);
+    await friends(1, 3);
+    await friends(2, 4);
+    await friends(5, 0, "pending");
+
     const event = (name, kind, description, venue, lat, lng, starts, ends, emoji) =>
       insertId(
         `INSERT INTO events (name, kind, description, venue, lat, lng, starts_at, ends_at, emoji, organizer_id)

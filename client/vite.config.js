@@ -14,6 +14,7 @@ export default defineConfig({
     // a serverului (Origin trebuie să fie același site) să accepte cererile.
     proxy: {
       "/api": { target: SERVER, changeOrigin: false },
+      "^/s/\\d+": { target: SERVER, changeOrigin: false },
       "/uploads": { target: SERVER, changeOrigin: false },
     },
   },

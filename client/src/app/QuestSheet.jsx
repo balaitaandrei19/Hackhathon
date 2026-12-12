@@ -6,6 +6,7 @@ import { confetti } from "../lib/confetti.js";
 import { distanceMeters, formatDistance } from "../lib/format.js";
 import { buildStoryCard, shareCaption, shareOrDownload } from "../lib/share.js";
 import { Button, ErrorText } from "../ui/bits.jsx";
+import ShareButtons from "../ui/ShareButtons.jsx";
 import Sheet from "../ui/Sheet.jsx";
 import { useToast } from "../ui/Toasts.jsx";
 
@@ -68,11 +69,11 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
     }
   }
 
-  async function share(kind) {
+  async function dare() {
     setShareMsg("Building your story card…");
     const outcome = await shareOrDownload({
-      blob: await buildStoryCard({ photo: kind === "done" ? result?.image || preview : null, quest, eventName: ev.name, points: quest.points, kind }),
-      caption: shareCaption({ quest, eventName: ev.name, kind }),
+      blob: await buildStoryCard({ photo: null, quest, eventName: ev.name, points: quest.points, kind: "dare" }),
+      caption: shareCaption({ quest, eventName: ev.name, kind: "dare" }),
     });
     setShareMsg(
       outcome === "shared" ? "Shared! 🎉"
@@ -160,9 +161,15 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
       {completed && !result && <div className="verdict approved"><div className="verdict-head">✅ You completed this quest</div></div>}
       <ErrorText>{error}</ErrorText>
 
+      {completed && (
+        <ShareButtons
+          quest={quest} eventName={ev.name} points={quest.points}
+          photo={result?.image || quest.my_photo || null}
+          submissionId={result?.status === "approved" ? result.id : quest.my_submission_id}
+        />
+      )}
       <div className="share-row">
-        {completed && <button className="btn social" onClick={() => share("done")}>Share my win to TikTok / IG</button>}
-        <button className="btn ghost" onClick={() => share("dare")}>Dare friends ↗</button>
+        <button className="btn ghost" onClick={dare}>Dare friends ↗</button>
       </div>
       {shareMsg && <div className="muted small">{shareMsg}</div>}
       {isMine && (
