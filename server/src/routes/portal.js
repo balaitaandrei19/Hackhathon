@@ -1,15 +1,18 @@
 // Portalul partenerilor (organizer / sponsor): /api/portal/*  (sesiunea cookie a partenerului)
 import { Router } from "express";
 import { all, get } from "../db.js";
-import { currentUser, httpError } from "../lib.js";
+import { currentUser, httpError, isStaff, partnerById } from "../lib.js";
 import { publicUser } from "../auth.js";
+import { MAP3D_COLUMNS } from "../map3d.js";
 
 const router = Router();
 
-/** Contul + festivalurile proprii (cu status) + provocările create de partener + câteva cifre. */
+/** Adminul vede portalul oricărui partener cu ?partner=ID.
+ * Contul + festivalurile proprii (cu status) + provocările create de partener + câteva cifre. */
 router.get("/me", async (req, res) => {
-  const u = await currentUser(req);
-  if (u.role !== "organizer" && u.role !== "sponsor") throw httpError(403, "Partner accounts only");
+  const me = await currentUser(req, { allowAdmin: true });
+  const u = me.role === "admin" ? await partnerById(req.query.partner) : me;
+  if (!isStaff(u)) throw httpError(403, "Partner accounts only");
   const [events, challenges, stats] = await Promise.all([
     all(
       `SELECT e.id, e.name, e.kind, e.venue, e.emoji, e.status, e.review_note, e.starts_at, e.ends_at, e.lat, e.lng, e.created_at,
@@ -17,7 +20,7 @@ router.get("/me", async (req, res) => {
               (SELECT COUNT(*) FROM sub_events s WHERE s.event_id = e.id) AS sub_event_count,
               (SELECT COUNT(*) FROM submissions s JOIN challenges c ON c.id = s.challenge_id
                 WHERE c.event_id = e.id AND s.status = 'approved') AS completions,
-              (SELECT score FROM hype h WHERE h.target_key = 'e:' || e.id) AS hype
+              (SELECT score FROM hype h WHERE h.target_key = 'e:' || e.id) AS hype, ${MAP3D_COLUMNS}
        FROM events e WHERE e.organizer_id = $1 ORDER BY e.created_at DESC`, u.id),
     all(
       `SELECT c.id, c.title, c.status, c.source, c.points, c.reward, c.reward_claimable, c.reward_stock, c.created_at, e.name AS event_name, e.id AS event_id,

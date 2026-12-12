@@ -74,6 +74,18 @@ Codul merge o singură dată. Premiul poate fi predat doar de cel care a creat p
 
 QR-ul conține adresa de la care fanul a deschis aplicația. Dacă o deschide pe `localhost`, telefonul altcuiva nu o poate accesa: la teste folosește `http://<IP-calculator>:3001`.
 
+## Harta 3D (opțională)
+
+Orice festival poate avea, pe lângă harta 2D, o hartă 3D. Fanul trece de la una la alta din comutatorul **2D / 3D** de pe hartă, iar alegerea se ține minte pe dispozitiv. Provocările, prietenii, punctul de întâlnire și GPS-ul sunt aceleași pe ambele. Festivalurile fără hartă 3D nu arată comutatorul și nu descarcă nimic în plus.
+
+- **Adminul:** `/admin` → *Festivals* → coloana *3D map* → *＋ add* / *edit*. Se publică direct.
+- **Organizatorul:** `/partners` → cardul festivalului → *Propose one*. Apare fanilor după aprobarea din *Review queue*, unde adminul o poate previzualiza. Cât timp o versiune nouă așteaptă, rămâne vizibilă cea veche.
+- **Editorul:** alegi un obiect (scenă, roată, cort, food stall…), atingi harta, apoi îi schimbi rotația, mărimea, culoarea și numele. Unghiul camerei din momentul salvării devine vederea de pornire.
+
+**Hărțile demo:** `npm run db:demo-3d` pune hartă 3D la *Danube Pulse* (festival fictiv, pe planul real al Parcului Regele Mihai I din București) și adaugă festivalul *Nibiru* din Costinești, fără să atingă restul datelor (după `db:reset` există deja). Nibiru e o demonstrație neoficială: zonele sunt așezate aproximativ la locul lor real, modelele sunt stilizate, iar provocările sunt inventate.
+
+Tehnic: [MapLibre](https://maplibre.org) + three.js. Străzile și clădirile vin gratuit, fără cheie, de la [OpenFreeMap](https://openfreemap.org) (date © OpenStreetMap). Fără internet rămân terenul și obiectele festivalului. E nevoie de WebGL 2; altfel aplicația rămâne pe 2D. Un obiect nou se adaugă în `client/src/map3d/catalog.js`, `models.js` și în `OBJECT_TYPES` din `server/src/map3d.js`.
+
 ## Echipe și prieteni pe hartă
 
 **Echipe („crews”).** În tab-ul *Rank → Crews* creezi o echipă (nume + emoji) la festivalul curent și îți inviți prietenii. Reguli:
@@ -96,7 +108,7 @@ QR-ul conține adresa de la care fanul a deschis aplicația. Dacă o deschide pe
 |---|---|
 | `server/src/index.js` | API Express: reguli de joc, geofence, verificare AI, clasament, actualizări live (SSE) |
 | `server/src/auth.js` | Parole (scrypt), sesiuni cookie, protecție CSRF, limitarea încercărilor |
-| `server/src/routes/` | `auth.js` (conturi), `oauth.js` (login social), `profile.js`, `friends.js`, `crews.js` (echipe, clasamentul prietenilor), `locations.js` (prietenii pe hartă), `claims.js` (predarea premiilor), `admin.js` (consola), `portal.js` (parteneri) |
+| `server/src/routes/` | `auth.js` (conturi), `oauth.js` (login social), `profile.js`, `friends.js`, `crews.js` (echipe, clasamentul prietenilor), `locations.js` (prietenii pe hartă), `maps.js` (harta 3D), `claims.js` (predarea premiilor), `admin.js` (consola), `portal.js` (parteneri) |
 | `server/src/photo.js` | Curățarea pozelor de dovadă: JPEG fără metadate (EXIF / GPS), maxim 2048 px |
 | `server/src/audit.js` | Jurnalul de acțiuni |
 | `server/src/db.js`, `migrate.js` | Conexiunea la PostgreSQL și aplicarea migrațiilor |
@@ -185,6 +197,7 @@ Cererile către `/api` și `/uploads` sunt trimise automat la serverul de pe por
 | `npm run db:up` / `npm run db:down` | Pornește / oprește PostgreSQL |
 | `npm run db:migrate` | Aplică migrațiile noi (se face oricum automat la pornirea serverului) |
 | `npm run db:reset` | **Șterge toate datele** și pune la loc datele demo. Util înainte de prezentare. |
+| `npm run db:demo-3d` | Adaugă hărțile 3D demo (Danube Pulse, Nibiru) fără să șteargă nimic |
 | `npm run db:import-sqlite` | Copiază datele din vechea bază `server/data/questmap.db` (adaugă `-- --force` dacă PostgreSQL are deja date) |
 | `npm run db:psql` | Consolă SQL în baza din Docker (`\dt` = tabele, `\q` = ieșire) |
 
@@ -198,6 +211,7 @@ Cererile către `/api` și `/uploads` sunt trimise automat la serverul de pe por
 | `social_accounts` | Conturile Facebook / Instagram legate de un utilizator |
 | `crews`, `crew_members` | Echipele de la un festival, membrii și invitațiile; punctul de întâlnire |
 | `live_locations` | Locația live împărțită cu prietenii (un rând per om, cât partajarea e pornită) |
+| `event_maps` | Hărțile 3D: versiunea publicată, propunerile și istoricul lor |
 | `events` | Festivaluri, cu coordonate și status de aprobare |
 | `sub_events` | Artiști, panel-uri, scene, food court dintr-un festival |
 | `challenges` | Provocări: sursă (`official` / `sponsor` / `community` / `ai`), loc, rază, puncte, recompensă, verdictul AI |
@@ -209,7 +223,7 @@ Cererile către `/api` și `/uploads` sunt trimise automat la serverul de pe por
 
 ### Cum schimbi schema
 
-Nu modifica migrațiile care au rulat deja. Creezi un fișier nou, de exemplu `server/db/migrations/008_badges.sql`:
+Nu modifica migrațiile care au rulat deja. Creezi un fișier nou, de exemplu `server/db/migrations/009_badges.sql`:
 
 ```sql
 ALTER TABLE users ADD COLUMN badge TEXT;

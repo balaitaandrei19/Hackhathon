@@ -6,6 +6,7 @@ import { get, transaction, UPLOAD_DIR } from "./db.js";
 import { refreshHype } from "./hype.js";
 import { audit } from "./audit.js";
 import { hashPassword } from "./auth.js";
+import { addDanubeMap, addNibiru } from "./demo-3d.js";
 
 /** Parola tuturor conturilor demo (vezi README → „Conturi demo”). */
 export const DEMO_PASSWORD = "questmap";
@@ -30,7 +31,7 @@ export async function seedIfEmpty() {
   console.log("Seeding demo data…");
 
   const demoHash = await hashPassword(DEMO_PASSWORD);
-  const targets = await transaction(async ({ all, run }) => {
+  const targets = await transaction(async ({ all, get, run }) => {
     const insertId = async (sql, ...p) => (await run(sql + " RETURNING id", ...p)).rows[0].id;
 
     const user = (name, role, org = null) =>
@@ -213,6 +214,10 @@ export async function seedIfEmpty() {
       sunrise.id, fans[0], JSON.stringify({ approved: true, confidence: 0.55, reason: "Sky looks like dawn but no water is visible.", detected: ["sky", "people"], mock: true })
     );
     await audit({ actor: ai, action: "submission.ai_flagged", targetType: "submission", targetId: pendingSub, eventId: ev, details: { user: "ana.beats", challenge: "Sunrise Survivor", confidence: 0.55, mock: true } }, fakeRun);
+
+    // Hărțile 3D: Danube Pulse și al patrulea festival, Nibiru.
+    await addDanubeMap({ get, run });
+    await addNibiru({ get, run });
 
     return [[ev, null], [ev, s1], [ev, s2], [ev, s3], [ev, s4], [ev, s5], [ev2, null], [ev2, p1]];
   });

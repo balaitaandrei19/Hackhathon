@@ -3,7 +3,7 @@
 | Pagina | Cine intră | Cum |
 |---|---|---|
 | **/admin** | adminul | utilizator + parolă din `server/.env` |
-| **/partners** | organizatori și sponsori | numele și parola contului de partener (aprobat sau creat de admin) |
+| **/partners** | organizatori și sponsori; adminul, cu sesiunea lui | numele și parola contului de partener (aprobat sau creat de admin) |
 | **/** | fanii | nume + parolă (își fac singuri contul) |
 
 Toate trei folosesc aceeași sesiune: un cookie sigur, valabil 30 de zile, care se prelungește singur cât e folosit. Cine s-a logat o dată intră direct în cont data viitoare.
@@ -61,11 +61,19 @@ Alte acțiuni din *People*:
 - **Disable:** contul e deconectat imediat și nu se mai poate loga, până la *Enable*.
 - **Rolul:** poate fi schimbat (fan ↔ organizer ↔ sponsor). Utilizatorul trebuie să se logheze din nou.
 
+**Portalurile, din contul de admin:** în `/partners` (sau *People → Open portal*) adminul alege un partener și lucrează în portalul lui, fără să schimbe contul: festivaluri (publicate direct), artiști și scene, provocări cu premii. Festivalurile și provocările aparțin partenerului, dar în jurnal apare adminul. Parola și contul partenerului nu se pot schimba de aici.
+
 ---
 
 ## Festivalurile (ambele aprobări)
 
 Un organizator aprobat trimite din portal *Request a festival* (nume, tip, iconiță, date, descriere, pin pe hartă). Festivalul rămâne **ascuns din aplicație** până îl aprobă adminul. Cât timp e în așteptare, organizatorul îi poate adăuga artiști și scene. Adminul poate publica și direct un festival (*Festivals → New festival*).
+
+---
+
+### Harta 3D
+
+Opțională, pentru orice festival. Adminul o adaugă direct din *Festivals* (coloana *3D map*); organizatorul o propune din portal, iar tu o previzualizezi și o aprobi din *Review queue*. *Remove*, din editor, lasă festivalul doar cu harta 2D.
 
 ---
 
@@ -110,6 +118,7 @@ Fiecare acțiune se scrie în tabela `audit_log`, cu momentul, cine a acționat 
 | `partner.requested`, `partner.approved`, `partner.rejected` | cereri de cont de partener |
 | `account.created`, `account.password_reset`, `account.disabled`, `account.enabled`, `role.changed` | acțiunile adminului pe conturi |
 | `event.requested`, `event.approved`, `event.rejected`, `event.created`, `subevent.created` | festivaluri și lineup |
+| `map3d.proposed`, `map3d.published`, `map3d.approved`, `map3d.rejected`, `map3d.removed` | harta 3D a unui festival |
 | `challenge.created`, `challenge.deleted` | provocări create sau șterse de autor (cele șterse sunt doar ascunse: rezolvările și punctele participanților rămân) |
 | `challenge.ai_approved`, `challenge.ai_flagged`, `challenge.ai_removed` | decizia AI |
 | `challenge.approved`, `challenge.removed` | decizia adminului |

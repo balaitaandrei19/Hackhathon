@@ -13,10 +13,11 @@ import { useToast } from "../ui/Toasts.jsx";
  * adminul face provocări oficiale din consolă și alege locul în formular (`pickSpot`);
  * fanii fac provocări „community” (max. 60 pct), verificate de AI înainte de publicare.
  */
-export default function CreateQuestSheet({ ev, at, aiOn, pickSpot = false, onClose, onCreated }) {
+export default function CreateQuestSheet({ ev, at, aiOn, pickSpot = false, partner, onClose, onCreated }) {
   const { user } = useAuth();
   const toast = useToast();
-  const staff = isPartner(user) || user.role === "admin";
+  const author = partner || user; // adminul poate crea în numele unui partener
+  const staff = isPartner(author) || author.role === "admin";
   const [spot, setSpot] = useState(at);
   const [form, setForm] = useState({ ...EMPTY_QUEST, points: staff ? 50 : 25 });
   const [theme, setTheme] = useState("");
@@ -60,7 +61,8 @@ export default function CreateQuestSheet({ ev, at, aiOn, pickSpot = false, onClo
     lat,
     lng,
     source: fromAi ? "ai" : undefined,
-    sponsor_name: user.role === "sponsor" ? user.org_name || user.name : undefined,
+    sponsor_name: author.role === "sponsor" ? author.org_name || author.name : undefined,
+    partner_id: partner?.id,
   });
 
   async function save(e) {
@@ -98,8 +100,8 @@ export default function CreateQuestSheet({ ev, at, aiOn, pickSpot = false, onClo
   return (
     <Sheet as="form" onClose={onClose} onSubmit={save} label="New quest">
       <div>
-        <div className="eyebrow">{staff ? (user.role === "sponsor" ? "Sponsored quest" : "Official quest") : "Community quest"}</div>
-        <h2>{staff ? (user.role === "sponsor" ? "New sponsored quest" : "New official quest") : "Create a community quest"}</h2>
+        <div className="eyebrow">{staff ? (author.role === "sponsor" ? "Sponsored quest" : "Official quest") : "Community quest"}</div>
+        <h2>{staff ? (author.role === "sponsor" ? "New sponsored quest" : "New official quest") : "Create a community quest"}</h2>
       </div>
       {!staff && <p className="muted small">Worth up to 60 pts. Our AI checks it before it goes live — keep it safe and fun.</p>}
 

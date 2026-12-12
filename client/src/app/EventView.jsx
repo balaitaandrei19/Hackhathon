@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
 import { useAuth, isPartner } from "../auth.jsx";
 import { TABS } from "../constants.js";
@@ -6,6 +6,7 @@ import { useGeo } from "../hooks/useGeo.js";
 import { useLiveEvents } from "../hooks/useLiveEvents.js";
 import { useSocial } from "../hooks/useSocial.js";
 import { distanceMeters } from "../lib/format.js";
+import { supports3D } from "../map3d/catalog.js";
 import { getQueryParam, setQueryParam } from "../router.jsx";
 import { CountUp, Skeleton } from "../ui/bits.jsx";
 import { useToast } from "../ui/Toasts.jsx";
@@ -17,6 +18,9 @@ import ProfileTab from "./ProfileTab.jsx";
 import QuestList from "./QuestList.jsx";
 import QuestSheet from "./QuestSheet.jsx";
 import RankTab from "./RankTab.jsx";
+
+// Harta 3D (MapLibre + three.js) se descarcă doar la festivalurile care o au.
+const Map3D = lazy(() => import("../map3d/Map3D.jsx"));
 
 const TAB_IDS = TABS.map(([id]) => id);
 /** Ca pe server: departe de festival, prietenii nu-ți văd poziția. */
@@ -36,6 +40,8 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
   const [meetDraft, setMeetDraft] = useState(null); // locul ales pentru punctul de întâlnire
   const [ticker, setTicker] = useState(null);     // ultima activitate live
   const [gain, setGain] = useState(null);         // „+80” care plutește peste puncte
+  // 2D sau 3D: alegerea se ține minte pe dispozitiv. Contează doar dacă festivalul are hartă 3D.
+  const [mode3d, setMode3d] = useState(() => localStorage.getItem("qm_map") !== "2d" && supports3D());
   const prevPoints = useRef(null);
   const geo = useGeo();
   const social = useSocial(eventId, geo.location);
@@ -108,6 +114,14 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
     toast("Tap the map where your quest should live", { icon: "📍" });
   }
 
+  function setMapMode(on) {
+    if (on && !supports3D()) return toast("This device can't show the 3D map.", { icon: "🧊", kind: "err" });
+    localStorage.setItem("qm_map", on ? "3d" : "2d");
+    setMode3d(on);
+  }
+  const in3D = ev?.has_map3d && mode3d;
+  const ActiveMap = in3D ? Map3D : EventMap;
+
   /** Din tab-ul Rank → Crews: alegi pe hartă unde se întâlnește echipa. */
   function startMeetPick() {
     setTab("map");
@@ -161,7 +175,8 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
       <main className={`event-main tab-${tab}`}>
         <div key={tab} className={`tab-pane ${direction > 0 ? "from-right" : "from-left"}`}>
           {tab === "map" && (
-            <EventMap
+            <Suspense fallback={<Skeleton h="100%" r={0} />}>
+            <ActiveMap
               ev={ev}
               location={geo.location}
               selectedId={selectedId}
@@ -175,7 +190,9 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
                 else setDraft({ ...at });
                 setPicking(null);
               }}
+              {...(in3D && { onFail: () => { setMode3d(false); toast("Couldn't load the 3D map, showing the 2D one.", { icon: "🗺️" }); } })}
             />
+            </Suspense>
           )}
           {tab === "quests" && <QuestList ev={ev} location={geo.location} onSelect={setSelectedId} />}
           {tab === "hype" && <HypeTab ev={ev} hypeFor={hypeFor} onRated={load} />}
@@ -187,6 +204,12 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
 
         {tab === "map" && (
           <div className="map-overlay">
+            {ev.has_map3d && (
+              <div className="mode-switch" role="group" aria-label="Map type">
+                <button className={in3D ? "" : "on"} aria-pressed={!in3D} onClick={() => setMapMode(false)}>2D</button>
+                <button className={in3D ? "on" : ""} aria-pressed={!!in3D} onClick={() => setMapMode(true)}>3D</button>
+              </div>
+            )}
             <LocationChip geo={geo} />
             {social.data && (
               <ShareChip
