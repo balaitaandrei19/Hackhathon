@@ -42,7 +42,7 @@ export async function userPoints(userId, eventId) {
 
 export function leaderboard(eventId, limit = 20) {
   return all(
-    `SELECT u.id, u.name, SUM(s.points_awarded) AS points, COUNT(*) AS quests
+    `SELECT u.id, u.name, u.avatar_url, SUM(s.points_awarded) AS points, COUNT(*) AS quests
      FROM submissions s JOIN challenges c ON c.id = s.challenge_id JOIN users u ON u.id = s.user_id
      WHERE c.event_id = $1 AND s.status = 'approved'
      GROUP BY u.id ORDER BY points DESC, MIN(s.created_at) ASC LIMIT $2`,
@@ -57,7 +57,9 @@ export function leaderboard(eventId, limit = 20) {
 export const CHALLENGE_COLUMNS = `c.*,
   (SELECT COUNT(*) FROM submissions s WHERE s.challenge_id = c.id AND s.status = 'approved') AS completions,
   (SELECT s.status FROM submissions s WHERE s.challenge_id = c.id AND s.user_id = $2
-     ORDER BY (s.status = 'approved') DESC, (s.status = 'pending_review') DESC LIMIT 1) AS my_status`;
+     ORDER BY (s.status = 'approved') DESC, (s.status = 'pending_review') DESC LIMIT 1) AS my_status,
+  (SELECT s.id FROM submissions s WHERE s.challenge_id = c.id AND s.user_id = $2 AND s.status = 'approved' LIMIT 1) AS my_submission_id,
+  (SELECT s.image_path FROM submissions s WHERE s.challenge_id = c.id AND s.user_id = $2 AND s.status = 'approved' LIMIT 1) AS my_photo`;
 
 export const challengeWithStats = (challengeId, userId) =>
   get(`SELECT ${CHALLENGE_COLUMNS} FROM challenges c WHERE c.id = $1`, challengeId, userId ?? null);

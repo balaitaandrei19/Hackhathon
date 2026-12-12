@@ -6,7 +6,7 @@ import { useToast } from "./Toasts.jsx";
 
 /** Formularul de schimbare a parolei (în profil sau, obligatoriu, după o parolă generată de admin). */
 export function ChangePasswordForm({ onDone, submitLabel = "Change password" }) {
-  const { setUser } = useAuth();
+  const { user: me, setUser } = useAuth();
   const toast = useToast();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -40,7 +40,7 @@ export function ChangePasswordForm({ onDone, submitLabel = "Change password" }) 
 
   return (
     <form className="stack" onSubmit={submit}>
-      <PasswordField label="Current password" value={current} onChange={setCurrent} required />
+      {me.has_password && <PasswordField label="Current password" value={current} onChange={setCurrent} required />}
       <PasswordField label="New password" value={next} onChange={setNext} autoComplete="new-password" minLength={8} required hint="At least 8 characters" />
       <PasswordField label="Repeat new password" value={again} onChange={setAgain} autoComplete="new-password" minLength={8} required />
       <ErrorText nonce={nonce}>{error}</ErrorText>

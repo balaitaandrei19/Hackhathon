@@ -41,13 +41,32 @@ Aplicație socială gamificată care transformă orice eveniment live (festivalu
 - **Parolă temporară:** un cont creat de admin primește o parolă generată (de forma `k7mq-x9pt-4rwd`), pe care partenerul trebuie să o schimbe la primul login.
 - **Conturi vechi:** conturile de fan create înainte de parole (de exemplu cele importate din SQLite) își aleg parola la primul login. Conturile vechi de partener primesc parolă de la admin (*People → Reset password*).
 
+## Profil, prieteni, login social
+
+- **Nume unic:** un nume de utilizator = un singur cont, indiferent de litere mari sau mici. Regula e garantată de baza de date (index unic pe `lower(name)`).
+- **My account** (meniul din dreapta sus sau tab-ul *Me*): poză de profil, nume complet, telefon, oraș, descriere. Telefonul îl vede doar proprietarul; numele complet, orașul și descrierea le văd prietenii.
+- **Friends:** adaugi pe cineva după numele de utilizator, iar el acceptă sau refuză. Sugestiile pun întâi prietenii comuni, apoi oamenii de la aceleași evenimente.
+- **Distribuire:** o provocare rezolvată are *Share to Instagram* (imagine story, prin meniul telefonului; pe desktop se descarcă) și *Share to Facebook* (pagina publică `/s/:id`, cu poza). Facebook poate citi pagina doar dacă aplicația e pe internet, nu pe `localhost`.
+
+### Login cu Facebook și Instagram
+
+1. Creează o aplicație pe https://developers.facebook.com/apps și adaugă *Facebook Login*, respectiv *Instagram → API setup with Instagram login*.
+2. Adaugă adresele de întoarcere (*Valid OAuth Redirect URIs*):
+   - `https://<domeniu>/api/auth/oauth/facebook/callback`
+   - `https://<domeniu>/api/auth/oauth/instagram/callback`
+3. Pune în `server/.env`: `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` și `PUBLIC_URL=https://<domeniu>`, apoi repornește serverul.
+
+Limitări impuse de Meta: login-ul cu Instagram merge doar pentru conturi **profesionale** (business / creator), iar până la aprobarea aplicației se pot loga doar conturile adăugate de tine în ea.
+
+Cine are deja cont cu parolă își leagă Facebook / Instagram din *My account → Connected accounts*. Conturile nu se unesc automat după nume.
+
 ## Structura proiectului
 
 | Cale | Ce este |
 |---|---|
 | `server/src/index.js` | API Express: reguli de joc, geofence, verificare AI, clasament, actualizări live (SSE) |
 | `server/src/auth.js` | Parole (scrypt), sesiuni cookie, protecție CSRF, limitarea încercărilor |
-| `server/src/routes/` | `auth.js` (conturi), `admin.js` (consola), `portal.js` (parteneri) |
+| `server/src/routes/` | `auth.js` (conturi), `oauth.js` (login social), `profile.js`, `friends.js`, `admin.js` (consola), `portal.js` (parteneri) |
 | `server/src/audit.js` | Jurnalul de acțiuni |
 | `server/src/db.js`, `migrate.js` | Conexiunea la PostgreSQL și aplicarea migrațiilor |
 | `server/db/migrations/` | Schema bazei de date, în fișiere `.sql` numerotate |
@@ -144,6 +163,8 @@ Cererile către `/api` și `/uploads` sunt trimise automat la serverul de pe por
 |---|---|
 | `users` | Conturi: rol (`attendee` / `organizer` / `sponsor` / `admin`), status (`active` / `pending` / `rejected` / `disabled`), hash-ul parolei |
 | `sessions` | Sesiunile de login (hash-ul token-ului din cookie, expirare, dispozitiv) |
+| `friendships` | Prietenii și cereri (`pending` / `accepted`), una per pereche |
+| `social_accounts` | Conturile Facebook / Instagram legate de un utilizator |
 | `events` | Festivaluri, cu coordonate și status de aprobare |
 | `sub_events` | Artiști, panel-uri, scene, food court dintr-un festival |
 | `challenges` | Provocări: sursă (`official` / `sponsor` / `community` / `ai`), loc, rază, puncte, recompensă, verdictul AI |
@@ -155,10 +176,10 @@ Cererile către `/api` și `/uploads` sunt trimise automat la serverul de pe por
 
 ### Cum schimbi schema
 
-Nu modifica migrațiile care au rulat deja. Creezi un fișier nou, de exemplu `server/db/migrations/004_badges.sql`:
+Nu modifica migrațiile care au rulat deja. Creezi un fișier nou, de exemplu `server/db/migrations/005_badges.sql`:
 
 ```sql
-ALTER TABLE users ADD COLUMN avatar_url TEXT;
+ALTER TABLE users ADD COLUMN badge TEXT;
 ```
 
 La următoarea pornire a serverului (sau cu `npm run db:migrate`), fișierul se aplică o singură dată.

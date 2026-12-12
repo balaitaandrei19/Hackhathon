@@ -19,6 +19,10 @@ import { ADMIN_USER, adminLoginEnabled, usingDefaultPassword, ensureAdminAccount
 import adminRoutes from "./routes/admin.js";
 import portalRoutes from "./routes/portal.js";
 import authRoutes from "./routes/auth.js";
+import friendRoutes from "./routes/friends.js";
+import profileRoutes, { privateProfile } from "./routes/profile.js";
+import { socialProviders } from "./social.js";
+import { sharePage } from "./share-page.js";
 import { sessionMiddleware, sameOriginOnly, startSessionCleanup, publicUser } from "./auth.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -53,16 +57,19 @@ app.get("/api/me", async (req, res) => {
   const u = await currentUser(req);
   const completed = await all(
     `SELECT s.id, s.status, s.points_awarded, s.image_path, s.reason, s.created_at,
-            c.id AS challenge_id, c.title, c.reward, c.source, c.sponsor_name, c.hashtag,
+            c.id AS challenge_id, c.title, c.description, c.reward, c.source, c.sponsor_name, c.hashtag,
             e.name AS event_name, e.id AS event_id
      FROM submissions s JOIN challenges c ON c.id = s.challenge_id JOIN events e ON e.id = c.event_id
      WHERE s.user_id = $1 ORDER BY s.created_at DESC`, u.id
   );
   const rewards = completed.filter((s) => s.status === "approved" && s.reward);
-  res.json({ ...publicUser(u), points: await userPoints(u.id), completed, rewards });
+  const social = await all("SELECT provider, display_name FROM social_accounts WHERE user_id = $1", u.id);
+  res.json({ ...publicUser(u), profile: privateProfile(u), social, points: await userPoints(u.id), completed, rewards });
 });
+app.use("/api/me", profileRoutes);
+app.use("/api/friends", friendRoutes);
 
-app.get("/api/config", (_req, res) => res.json({ ai: aiEnabled }));
+app.get("/api/config", (_req, res) => res.json({ ai: aiEnabled, social: socialProviders() }));
 
 /** Verificare de sănătate: serverul și baza de date răspund. Folosită de Docker. */
 app.get("/api/health", async (_req, res) => {
@@ -408,6 +415,9 @@ app.get("/api/events/:id/stream", (req, res) => subscribe(intId(req.params.id, "
 app.use("/api/admin", adminRoutes);
 app.use("/api/portal", portalRoutes);
 app.use("/api", (_req, _res, next) => next(httpError(404, "Not found")));
+
+// ---- pagina publică a unei provocări rezolvate (pentru distribuire) ----------
+app.get("/s/:id", sharePage);
 
 // ---- static client (production build) --------------------------------------
 const dist = path.join(here, "..", "..", "client", "dist");

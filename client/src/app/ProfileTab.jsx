@@ -2,15 +2,15 @@ import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { levelOf, levelProgress, POINTS_PER_LEVEL } from "../constants.js";
-import { ChangePasswordForm } from "../ui/ChangePassword.jsx";
+import Avatar from "../ui/Avatar.jsx";
+import ShareButtons from "../ui/ShareButtons.jsx";
 import { CountUp, Skeleton, stagger } from "../ui/bits.jsx";
 
 /** Tab-ul „Me”: nivelul, recompensele, pozele trimise la acest eveniment și contul. */
-export default function ProfileTab({ eventId }) {
+export default function ProfileTab({ eventId, onView }) {
   const { user, logout } = useAuth();
   const [me, setMe] = useState(null);
   const [error, setError] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     api.get("/api/me").then(setMe).catch((e) => setError(e.message));
@@ -25,7 +25,7 @@ export default function ProfileTab({ eventId }) {
   return (
     <div className="scroll-pane">
       <div className="profile-head card glow">
-        <div className="avatar big">{user.name[0].toUpperCase()}</div>
+        <Avatar user={user} className="big" />
         <div className="grow">
           <h2>{user.name}</h2>
           <div className="row wrap small">
@@ -34,6 +34,11 @@ export default function ProfileTab({ eventId }) {
           </div>
         </div>
         <div className="level-badge"><small>LVL</small><b>{level}</b></div>
+      </div>
+
+      <div className="grid2">
+        <button className="btn" onClick={() => onView("account")}>👤 My account</button>
+        <button className="btn" onClick={() => onView("friends")}>👥 Friends</button>
       </div>
 
       <div className="level card flat">
@@ -71,6 +76,9 @@ export default function ProfileTab({ eventId }) {
                 {s.status === "approved" ? `✅ +${s.points_awarded}` : s.status === "pending_review" ? "⏳ in review" : "❌ rejected"}
               </div>
               <div className="muted small">{s.reason}</div>
+              {s.status === "approved" && (
+                <ShareButtons small quest={s} eventName={s.event_name} points={s.points_awarded} photo={s.image_path || null} submissionId={s.id} />
+              )}
             </div>
           </div>
         ))}
@@ -81,11 +89,6 @@ export default function ProfileTab({ eventId }) {
         <div className="row spread">
           <span className="small muted">Signed in on this device. You'll stay signed in for 30 days.</span>
         </div>
-        {showPassword ? (
-          <ChangePasswordForm onDone={() => setShowPassword(false)} />
-        ) : (
-          <button className="btn ghost" onClick={() => setShowPassword(true)}>🔒 Change password</button>
-        )}
         <button className="btn danger" onClick={logout}>⎋ Sign out</button>
       </div>
     </div>

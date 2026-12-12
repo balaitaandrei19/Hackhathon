@@ -30,7 +30,7 @@ export function checkCredentials(username, password) {
  * Întoarce rândul adminului, sau null dacă numele e luat de un utilizator obișnuit.
  */
 export async function ensureAdminAccount() {
-  await run("INSERT INTO users (name, role, status) VALUES ($1, 'admin', 'active') ON CONFLICT (name) DO NOTHING", ADMIN_USER);
+  await run("INSERT INTO users (name, role, status) VALUES ($1, 'admin', 'active') ON CONFLICT DO NOTHING", ADMIN_USER);
   return get("SELECT * FROM users WHERE name = $1 AND role = 'admin'", ADMIN_USER);
 }
 

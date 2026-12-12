@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
+import Avatar from "../ui/Avatar.jsx";
 import { CountUp, Empty, stagger } from "../ui/bits.jsx";
 
 /** Tab-ul „Rank”: podiumul, restul clasamentului și pozele aprobate recent. */
@@ -24,7 +25,7 @@ export default function RankTab({ ev }) {
           {podium.map((p, i) => p && (
             <div key={p.id} className={`podium-step p${[2, 1, 3][i]} ${p.id === user.id ? "me" : ""}`}>
               {i === 1 && <div className="crown">👑</div>}
-              <div className="avatar">{p.name[0].toUpperCase()}</div>
+              <Avatar user={p} />
               <b className="ellipsis">{p.name}</b>
               <small><CountUp value={p.points} /> pts</small>
               <div className="step"><span>{[2, 1, 3][i]}</span></div>

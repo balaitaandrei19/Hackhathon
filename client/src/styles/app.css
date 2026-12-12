@@ -301,3 +301,27 @@ button.chip:active { transform: scale(.95); }
   .scroll-pane { padding-left: 24px; padding-right: 24px; }
   .feed { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* ---- cont, prieteni, login social ---- */
+.avatar { flex-shrink: 0; overflow: hidden; }
+.avatar img, .avatar-btn img { width: 100%; height: 100%; object-fit: cover; }
+.avatar-btn { position: relative; padding: 0; }
+.avatar-btn img { border-radius: 50%; }
+.avatar-btn .badge { position: absolute; top: -4px; right: -6px; font-family: var(--body); }
+.avatar.huge { width: 88px; height: 88px; font-size: 36px; }
+.page .topbar:has(.page-title) { justify-content: flex-start; gap: 12px; }
+.page-title { font-size: 26px; }
+.account-photo { display: flex; align-items: center; gap: 18px; }
+.account-photo h2 { font-size: 22px; overflow-wrap: anywhere; }
+.person { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 18px; background: #ffffff08; border: 1px solid var(--line); }
+.person-name { overflow-wrap: anywhere; }
+.friend-add { display: flex; gap: 8px; }
+.friend-add .input { flex: 1; min-width: 0; }
+.menu-item .badge { margin-left: 8px; }
+.social-row { display: flex; flex-direction: column; gap: 8px; }
+.btn.facebook { background: #1877f2; border-color: transparent; color: #fff; }
+.btn.facebook:hover { background: #0f66d8; text-decoration: none; }
+.btn.instagram { background: linear-gradient(60deg, #c13584, #833ab4); border-color: transparent; color: #fff; }
+.btn.instagram:hover { filter: brightness(1.12); text-decoration: none; }
+.or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line2); }
