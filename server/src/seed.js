@@ -5,6 +5,10 @@ import path from "node:path";
 import { get, transaction, UPLOAD_DIR } from "./db.js";
 import { refreshHype } from "./hype.js";
 import { audit } from "./audit.js";
+import { hashPassword } from "./auth.js";
+
+/** Parola tuturor conturilor demo (vezi README → „Conturi demo”). */
+export const DEMO_PASSWORD = "questmap";
 
 // Ilustrație simplă (răsărit peste mulțime) pentru poza demo din coada adminului.
 const SEED_PHOTO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
@@ -25,11 +29,12 @@ export async function seedIfEmpty() {
   if ((await get("SELECT COUNT(*) AS n FROM events")).n > 0) return false;
   console.log("Seeding demo data…");
 
+  const demoHash = await hashPassword(DEMO_PASSWORD);
   const targets = await transaction(async ({ all, run }) => {
     const insertId = async (sql, ...p) => (await run(sql + " RETURNING id", ...p)).rows[0].id;
 
     const user = (name, role, org = null) =>
-      insertId("INSERT INTO users (name, role, org_name) VALUES ($1, $2, $3)", name, role, org);
+      insertId("INSERT INTO users (name, role, org_name, status, password_hash) VALUES ($1, $2, $3, 'active', $4)", name, role, org, demoHash);
     const org = await user("Pulse Crew", "organizer", "Danube Pulse");
     const sponsor = await user("FizzUp", "sponsor", "FizzUp Energy");
     const fans = [];
@@ -123,15 +128,17 @@ export async function seedIfEmpty() {
     const fakeRun = { run };
     const ai = { type: "ai" };
     const luna = await insertId(
-      `INSERT INTO users (name, role, org_name, requested_role, role_status, role_requested_at)
-       VALUES ('LunaFest Crew', 'attendee', 'LunaFest Events', 'organizer', 'pending', now() - interval '2 hours')`
+      `INSERT INTO users (name, role, org_name, status, password_hash, contact, request_note, created_at)
+       VALUES ('LunaFest Crew', 'organizer', 'LunaFest Events', 'pending', $1, 'hello@lunafest.example',
+               'We run a 2-day open-air electronic festival in Tineretului Park and want to add quests.', now() - interval '2 hours')`, demoHash
     );
-    await audit({ actor: { id: luna, name: "LunaFest Crew", role: "attendee" }, action: "role.requested", targetType: "user", targetId: luna, details: { role: "organizer", org_name: "LunaFest Events" } }, fakeRun);
+    await audit({ actor: { id: luna, name: "LunaFest Crew", role: "organizer" }, action: "partner.requested", targetType: "user", targetId: luna, details: { role: "organizer", org_name: "LunaFest Events" } }, fakeRun);
     const snack = await insertId(
-      `INSERT INTO users (name, role, org_name, requested_role, role_status, role_requested_at)
-       VALUES ('SnackAttack', 'attendee', 'SnackAttack Foods', 'sponsor', 'pending', now() - interval '40 minutes')`
+      `INSERT INTO users (name, role, org_name, status, password_hash, contact, request_note, created_at)
+       VALUES ('SnackAttack', 'sponsor', 'SnackAttack Foods', 'pending', $1, '+40 700 000 000',
+               'Street-food brand, we would sponsor tasting quests with free snacks.', now() - interval '40 minutes')`, demoHash
     );
-    await audit({ actor: { id: snack, name: "SnackAttack", role: "attendee" }, action: "role.requested", targetType: "user", targetId: snack, details: { role: "sponsor", org_name: "SnackAttack Foods" } }, fakeRun);
+    await audit({ actor: { id: snack, name: "SnackAttack", role: "sponsor" }, action: "partner.requested", targetType: "user", targetId: snack, details: { role: "sponsor", org_name: "SnackAttack Foods" } }, fakeRun);
 
     const ev3 = await insertId(
       `INSERT INTO events (name, kind, description, venue, lat, lng, starts_at, ends_at, emoji, organizer_id, status)

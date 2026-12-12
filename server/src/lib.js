@@ -10,13 +10,13 @@ export function intId(value, notFound = "Not found") {
   return n;
 }
 
-/** Hackathon-grade auth: the client sends the id it got from /api/login. */
-export async function currentUser(req, { required = true } = {}) {
-  const id = Number(req.get("x-user-id"));
-  const user = Number.isInteger(id) && id > 0 && id <= 2147483647
-    ? await get("SELECT * FROM users WHERE id = $1", id)
-    : null;
-  if (!user && required) throw httpError(401, "Log in first");
+/**
+ * Contul logat, citit din cookie-ul de sesiune de `sessionMiddleware` (vezi auth.js).
+ * Adminul nu folosește aplicația de participant: în aplicație contează ca nelogat.
+ */
+export async function currentUser(req, { required = true, allowAdmin = false } = {}) {
+  const user = req.user && (allowAdmin || req.user.role !== "admin") ? req.user : null;
+  if (!user && required) throw httpError(401, "Sign in first");
   return user;
 }
 

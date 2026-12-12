@@ -2,31 +2,60 @@
 
 Aplicație socială gamificată care transformă orice eveniment live (festivaluri, concerte, convenții, evenimente în oraș) într-o hartă interactivă cu provocări (quest-uri).
 
-- **Organizatorii și sponsorii** publică primele provocări oficiale, cu locație pe hartă, puncte și recompense.
-- **Participanții** completează provocările la fața locului cu o fotografie. Poza e verificată după locație (geofence) și de AI (Claude vision). Participanții strâng puncte, urcă în clasament și deblochează recompense.
-- După ce apar provocările oficiale, **participanții își pot crea propriile provocări** și le pot distribui pe **TikTok / Instagram**, ca imagine de tip story.
-- Participanții **evaluează evenimentul principal și fiecare sub-eveniment** (artiști, panel-uri, food court). AI-ul agregă recenziile într-un **scor de hype live**.
-- **Generator AI de provocări** pentru organizatori și sponsori.
-- **Panou de admin** (`/admin`): adminul aprobă organizatorii și fiecare festival nou. AI-ul verifică provocările create de participanți și pozele trimise: le aprobă, le trimite la admin sau le elimină. Fiecare acțiune intră într-un **jurnal**. Detalii în [`ADMIN.md`](ADMIN.md).
+- **Fanii** își fac cont (nume + parolă) și rămân logați 30 de zile. Rezolvă provocări la fața locului cu o fotografie, verificată după locație (geofence) și de AI (Claude vision). Strâng puncte, urcă în clasament și deblochează recompense.
+- **Partenerii** (organizatori și sponsori) au conturi separate, private, pe `/partners`. Conturile sunt cerute și aprobate de admin, sau create direct de admin cu o parolă generată. Partenerii pun festivaluri pe hartă (cu aprobare) și publică provocări oficiale sau sponsorizate.
+- **Adminul** (`/admin`) aprobă partenerii și festivalurile, decide ce a semnalat AI-ul, gestionează conturile și citește **jurnalul** cu tot ce s-a întâmplat. Detalii în [`ADMIN.md`](ADMIN.md).
+- **AI-ul** verifică pozele și provocările create de fani: le aprobă, le trimite la admin sau le elimină. Tot AI-ul generează idei de provocări și calculează un **scor de hype live** din recenzii.
+- Fanii își pot face propriile provocări și le pot distribui pe **TikTok / Instagram**, ca imagine de tip story.
 
-**Stack:** Node.js + Express 5 · **PostgreSQL 16** · React + Leaflet (build în `client/dist`) · Claude API · Docker Compose
+**Stack:** Node.js + Express 5 · **PostgreSQL 16** · React 19 + Leaflet (Vite) · Claude API · Docker Compose
+
+## Cele trei zone ale aplicației
+
+| Adresă | Pentru cine | Ce găsești |
+|---|---|---|
+| http://localhost:3001/ | fani | login / cont nou, evenimente, hartă, provocări, hype, clasament, profil |
+| http://localhost:3001/partners | organizatori, sponsori | login de partener, cerere de cont, portalul cu festivalurile și statisticile tale |
+| http://localhost:3001/admin | admin | panou de control, coada de aprobări, festivaluri, conturi, jurnal |
+
+### Conturi demo (după `npm run db:reset`)
+
+| Cont | Unde | Parolă |
+|---|---|---|
+| `ana.beats`, `mihai_r`, `ioana.v` … (fani) | `/` | `questmap` |
+| `Pulse Crew` (organizer) | `/partners` | `questmap` |
+| `FizzUp` (sponsor) | `/partners` | `questmap` |
+| `LunaFest Crew`, `SnackAttack` | cereri de partener care **așteaptă aprobarea** | `questmap` |
+| `admin` | `/admin` | `ADMIN_PASSWORD` din `server/.env` (în dezvoltare, implicit `admin`) |
+
+## Conturi și sesiuni
+
+- **Login persistent:** după login, serverul pune un cookie `httpOnly`, care nu poate fi citit de scripturi. Sesiunea durează 30 de zile și se prelungește singură cât folosești aplicația. Când redeschizi aplicația, intri direct în cont.
+- **Parolele** sunt salvate doar ca hash (scrypt). În baza de date, sesiunile se păstrează doar ca hash al token-ului.
+- **Închiderea sesiunilor:** logout închide sesiunea de pe dispozitivul curent. Schimbarea parolei, resetarea ei de către admin sau dezactivarea contului închid sesiunile de pe celelalte dispozitive (sau de pe toate).
+- **Protecții:**
+  - cererile venite de pe alte site-uri sunt blocate (CSRF);
+  - după 10 parole greșite pentru același cont, login-ul se blochează 15 minute;
+  - fiecare login, reușit sau nu, apare în jurnal.
+- **Conturi separate:** fanii intră pe `/`, partenerii pe `/partners`, adminul pe `/admin`. Dacă cineva încearcă pagina greșită, primește un link către cea corectă.
+- **Parolă temporară:** un cont creat de admin primește o parolă generată (de forma `k7mq-x9pt-4rwd`), pe care partenerul trebuie să o schimbe la primul login.
+- **Conturi vechi:** conturile de fan create înainte de parole (de exemplu cele importate din SQLite) își aleg parola la primul login. Conturile vechi de partener primesc parolă de la admin (*People → Reset password*).
 
 ## Structura proiectului
 
 | Cale | Ce este |
 |---|---|
 | `server/src/index.js` | API Express: reguli de joc, geofence, verificare AI, clasament, actualizări live (SSE) |
-| `server/src/routes/admin.js`, `portal.js` | API-ul adminului și al portalului pentru organizatori |
-| `server/src/audit.js`, `admin-auth.js` | Jurnalul de acțiuni și autentificarea adminului (parolă + token) |
-| `server/public/admin/` | Pagina `/admin`: panoul adminului și portalul organizatorilor (HTML/CSS/JS, fără build) |
-| `server/src/db.js` | Conexiunea la PostgreSQL (pool `pg`) și helperii `all` / `get` / `run` / `transaction` |
-| `server/src/migrate.js` | Aplică migrațiile SQL la pornire |
+| `server/src/auth.js` | Parole (scrypt), sesiuni cookie, protecție CSRF, limitarea încercărilor |
+| `server/src/routes/` | `auth.js` (conturi), `admin.js` (consola), `portal.js` (parteneri) |
+| `server/src/audit.js` | Jurnalul de acțiuni |
+| `server/src/db.js`, `migrate.js` | Conexiunea la PostgreSQL și aplicarea migrațiilor |
 | `server/db/migrations/` | Schema bazei de date, în fișiere `.sql` numerotate |
 | `server/src/seed.js` | Datele demo (se pun doar dacă baza e goală) |
 | `server/src/hype.js`, `ai.js`, `live.js` | Scorul de hype, apelurile către Claude, Server-Sent Events |
 | `server/scripts/` | `reset-db.js` (revenire la datele demo), `import-sqlite.js` (import din vechea bază SQLite) |
-| `client/src/` | Codul sursă al interfeței (React + Leaflet): `App.jsx`, `components/`, `hooks/`, `lib/`, `styles.css` |
-| `client/dist/` | Interfața construită din `client/src` (`npm run build`), servită de server |
+| `client/src/` | Interfața React: `app/` (fani), `partners/`, `admin/`, `ui/` (componente comune), `styles/` |
+| `client/dist/` | Interfața construită (`npm run build`), servită de server |
 | `docker-compose.yml`, `Dockerfile` | PostgreSQL și aplicația în containere |
 
 > ℹ️ `client/dist` e păstrat în git, ca aplicația să meargă doar cu `npm start`, fără build. După orice schimbare în `client/src` rulează `npm run build` și pune în commit și `client/dist`. Imaginea Docker construiește oricum interfața direct din sursă.
@@ -44,20 +73,19 @@ Din folderul `Hackhathon/`:
 
 ```bash
 cp server/.env.example server/.env   # o singură dată (setează și ADMIN_PASSWORD)
-npm run install:all                  # instalează dependențele serverului și ale interfeței
+npm run install:all                  # dependențele serverului și ale interfeței
 npm run db:up                        # pornește PostgreSQL în Docker
 npm run dev                          # pornește serverul și îl repornește la fiecare modificare
 ```
 
-În terminal trebuie să apară:
+În terminal trebuie să apară `migrație aplicată: ...` (doar prima dată) și:
 
 ```
-migrație aplicată: 001_init.sql
-Seeding demo data…
 QuestMap API on http://localhost:3001  (AI: mock mode, DB: postgres://questmap:***@localhost:5432/questmap)
+Partners: http://localhost:3001/partners   Admin: http://localhost:3001/admin
 ```
 
-Deschide http://localhost:3001. La pornirile următoare ajung `npm run db:up` și `npm run dev`.
+Ca să pornești de la zero cu conturile demo de mai sus: `npm run db:reset`.
 
 ### Varianta 2: totul în Docker (cum ai rula pe un server)
 
@@ -66,11 +94,11 @@ npm run docker:up        # = docker compose up -d --build
 npm run docker:logs      # urmărește log-urile aplicației
 ```
 
-Aplicația e pe http://localhost:3001. Oprire: `docker compose down`. Datele rămân în volumul `pgdata`. Cu `docker compose down -v` se șterg și datele.
+În Docker, aplicația rulează în producție, deci **`ADMIN_PASSWORD` trebuie să fie setată în `server/.env`**. Altfel `/admin` rămâne dezactivat.
 
 ### Varianta 3: fără Docker
 
-Pune în `server/.env` adresa unei baze PostgreSQL existente: un PostgreSQL instalat local sau o bază gratuită de la Neon, Supabase sau Render. Apoi rulezi `npm run install:all` și `npm run dev`. Schema se creează automat la pornire.
+Pune în `server/.env` adresa unei baze PostgreSQL existente (Neon, Supabase, Render sau una instalată local):
 
 ```
 DATABASE_URL=postgres://utilizator:parola@host:5432/baza?sslmode=require
@@ -82,35 +110,21 @@ Pornește serverul ca de obicei (`npm run dev`), apoi, într-un al doilea termin
 
 ```bash
 npm run dev:client       # interfața pe http://localhost:5173, se reîncarcă la fiecare salvare
+npm run build            # când ai terminat: reconstruiește client/dist
 ```
 
-Cererile către `/api`, `/uploads` și `/admin` sunt trimise automat la serverul de pe portul 3001. Când ai terminat:
-
-```bash
-npm run build            # reconstruiește client/dist (pe care îl servește serverul pe portul 3001)
-```
-
-| Fișier | Ce conține |
-|---|---|
-| `src/App.jsx` | Login → lista de evenimente → ecranul unui eveniment |
-| `src/components/EventView.jsx` | Ecranul unui eveniment: antet, tab-uri, butonul ＋, actualizări live |
-| `src/components/EventMap.jsx` | Harta (Leaflet) cu pinii provocărilor, scenele și poziția ta |
-| `src/components/QuestSheet.jsx` | Detaliile unei provocări, poza de dovadă, verdictul AI, distribuirea |
-| `src/components/CreateQuestSheet.jsx` | Formularul de provocare nouă, cu idei generate de AI |
-| `src/components/QuestList.jsx`, `HypeTab.jsx`, `RankTab.jsx`, `ProfileTab.jsx` | Celelalte tab-uri |
-| `src/api.js` | Cererile către server și contul salvat în browser |
-| `src/hooks/` | Locația GPS (`useGeo`) și actualizările live (`useLiveEvents`) |
-| `src/lib/share.js` | Imaginea de tip „story” pentru TikTok / Instagram |
-| `src/styles.css` | Toate stilurile; culorile sunt variabile în `:root` |
+Cererile către `/api` și `/uploads` sunt trimise automat la serverul de pe portul 3001. Structura interfeței e descrisă în [`client/README.md`](client/README.md).
 
 ### Dacă ceva nu merge
 
 | Problemă | Soluție |
 |---|---|
 | `Nu mă pot conecta la PostgreSQL` | Baza de date nu e pornită: `npm run db:up`. Verifici cu `docker compose ps`. |
-| Portul 5432 e ocupat (ai deja un PostgreSQL local) | `PG_PORT=5433 docker compose up -d db` și în `server/.env`: `...@localhost:5433/questmap` |
+| `password authentication failed` / portul 5432 e ocupat | Ai un PostgreSQL instalat local. Pune `PG_PORT=5433` într-un fișier `.env` în rădăcina proiectului și `...@localhost:5433/questmap` în `server/.env`, apoi rulează `docker compose down` și `npm run db:up`. |
 | Portul 3001 e ocupat | `PORT=3002` în `server/.env` |
-| `Cannot find package 'pg'` | Nu ai rulat `npm run install:all` după actualizare |
+| `Cannot find package 'pg'` / `vite` | Nu ai rulat `npm run install:all` după actualizare |
+| „Too many attempts” la login | 10 parole greșite pentru același cont: așteaptă 15 minute sau repornește serverul |
+| Un partener vechi nu poate intra | Contul nu are parolă: în `/admin` → *People* → *Reset password* |
 
 ## Baza de date
 
@@ -128,19 +142,20 @@ npm run build            # reconstruiește client/dist (pe care îl servește se
 
 | Tabelă | Conține |
 |---|---|
-| `users` | Conturi: `attendee`, `organizer` sau `sponsor` |
-| `events` | Evenimente principale (festival, convenție...), cu coordonate |
-| `sub_events` | Artiști, panel-uri, scene, food court dintr-un eveniment |
-| `challenges` | Provocări: sursă (`official`/`sponsor`/`community`/`ai`), loc, rază, puncte, recompensă |
+| `users` | Conturi: rol (`attendee` / `organizer` / `sponsor` / `admin`), status (`active` / `pending` / `rejected` / `disabled`), hash-ul parolei |
+| `sessions` | Sesiunile de login (hash-ul token-ului din cookie, expirare, dispozitiv) |
+| `events` | Festivaluri, cu coordonate și status de aprobare |
+| `sub_events` | Artiști, panel-uri, scene, food court dintr-un festival |
+| `challenges` | Provocări: sursă (`official` / `sponsor` / `community` / `ai`), loc, rază, puncte, recompensă, verdictul AI |
 | `submissions` | Pozele trimise: hash (pentru duplicate), distanță, verdict, puncte |
-| `ratings` | Stele și comentarii (o singură evaluare per utilizator per țintă) |
-| `hype` | Scorul de hype calculat, cu rezumatul și temele AI (`themes` e `JSONB`) |
+| `ratings` | Stele și comentarii (o evaluare per utilizator per țintă) |
+| `hype` | Scorul de hype, cu rezumatul și temele AI (`themes` e `JSONB`) |
 | `audit_log` | Jurnalul: cine (utilizator, AI, admin, sistem) a făcut ce, când și de ce |
 | `schema_migrations` | Ce migrații s-au aplicat |
 
 ### Cum schimbi schema
 
-Nu modifica `001_init.sql` după ce a rulat. Creezi un fișier nou, de exemplu `server/db/migrations/002_badges.sql`:
+Nu modifica migrațiile care au rulat deja. Creezi un fișier nou, de exemplu `server/db/migrations/004_badges.sql`:
 
 ```sql
 ALTER TABLE users ADD COLUMN avatar_url TEXT;
@@ -159,51 +174,40 @@ const { rows } = await run("INSERT INTO users (name) VALUES ($1) RETURNING id", 
 await transaction(async ({ run }) => { /* mai multe INSERT-uri: toate sau niciunul */ });
 ```
 
-Parametrii se scriu `$1, $2, ...` și se trimit separat. Nu lipi niciodată date de la utilizator direct în textul SQL.
+Parametrii se scriu `$1, $2, ...` și se trimit separat. Nu lipi niciodată date de la utilizator direct în textul SQL. Când trimiți un cont către client, folosește `publicUser(u)` din `auth.js`, ca hash-ul parolei să nu plece niciodată din server.
 
 ## Cum testezi
 
-Deschide http://localhost:3001 în browser.
-
 | Ce testezi | Cum |
 |---|---|
-| Participant | Intră cu orice nume, apoi alege *Danube Pulse Festival*. |
-| Rezolvarea unei provocări | *Quests* → alege o provocare → **🛰️ Demo: teleport** → **📷 Snap proof photo** → încarcă o poză → *Submit*. |
-| Respingere pentru distanță | Trimite o poză fără să folosești teleportarea. |
-| Respingere pentru poză duplicată | Trimite aceeași poză la altă provocare. |
-| Rating și scor de hype | *Hype* → *Rate* → dă stele și scrie un comentariu. |
-| Provocare proprie | **＋** → atinge harta → *Ideas* (AI) → alege o idee → *Publish*. |
-| Organizator sau sponsor | Ieși din cont (butonul cu numele tău) și intră ca `Pulse Crew` sau `FizzUp`. Un cont nou care alege „Organizer” rămâne participant până îl aprobă adminul. |
-| Admin și moderare | http://localhost:3001/admin → `admin` / parola din `server/.env` (în dezvoltare, implicit `admin`). Pașii completi sunt în [`ADMIN.md`](ADMIN.md). |
-| Actualizări live | Două ferestre cu conturi diferite (una în modul incognito): rezolvi o provocare într-una și vezi notificarea în cealaltă. |
-| Datele chiar sunt în PostgreSQL | `npm run db:psql`, apoi `SELECT name, points_awarded FROM submissions JOIN users u ON u.id = user_id;` |
+| Cont nou de fan | `/` → *Create account* → nume + parolă (minim 8 caractere). |
+| Rămâi logat | Închide tab-ul sau browserul și redeschide `/`: intri direct în cont. |
+| Provocare rezolvată | *Danube Pulse Festival* → *Quests* → o provocare → **🛰️ Demo: teleport** → **📷 Snap proof photo** → *Submit*. La verificare reușită apare confetti. |
+| Poză trimisă la admin | În modul mock, cam una din patru poze e „neclară” și ajunge în coada adminului. |
+| Provocare proprie | Butonul **＋** → atinge harta → *Ideas* (AI) → *Publish*. Una cu „beer” merge la admin, una cu „steal” e respinsă. |
+| Hype | *Hype* → *Rate* → stele + comentariu. |
+| Cerere de partener | `/partners` → *Request account*. Apoi, în `/admin` → *Review queue*, aprob-o. |
+| Partener creat de admin | `/admin` → *People* → *Create partner account*. Te loghezi cu parola afișată pe `/partners` și ți se cere imediat o parolă nouă. |
+| Festival nou | Ca `Pulse Crew` pe `/partners` → *Request a festival* → pin pe hartă. Îl aprobi în `/admin`, iar apoi apare pe `/`. |
+| Cont dezactivat | `/admin` → *People* → *Disable*. Utilizatorul e scos din aplicație imediat. |
+| Jurnal | `/admin` → *Activity log* → filtrul *Accounts* (login-uri, conturi, aprobări). |
+| Actualizări live | Două ferestre cu conturi diferite (una incognito): rezolvi o provocare într-una și o vezi apărând în cealaltă. |
 | Starea serverului | http://localhost:3001/api/health → `{"ok":true,"db":"up"}` |
-| Pe telefon | Aceeași rețea Wi-Fi → `http://<IP-calculator>:3001` (IP-ul îl afli cu `ipconfig` pe Windows sau `hostname -I` pe Linux). Pe `http` nu ai GPS, așa că folosește teleportarea. |
-
-Ca s-o iei de la zero cu datele demo: `npm run db:reset`.
+| Pe telefon | Aceeași rețea Wi-Fi → `http://<IP-calculator>:3001`. GPS-ul real merge doar pe `https`, deci pe `http` folosește teleportarea. |
 
 ### AI
 
-Fără credențiale, serverul rulează în **mod mock**: orice poză făcută în zona provocării e acceptată, iar scorul de hype se calculează doar din stele. Pentru AI real, pune cheia în `server/.env`:
+Fără credențiale, serverul rulează în **mod mock**: reguli simple pentru provocări, iar pozele din zona provocării sunt în general acceptate. Pentru AI real, pune cheia în `server/.env`:
 
 ```
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-Repornește serverul. Terminalul trebuie să arate `AI: Claude`. Test: trimite o poză care nu are legătură cu provocarea. Ar trebui respinsă. Cu Docker, aceeași cheie din `server/.env` e preluată automat de containerul `app`.
-
-Modelul implicit este `claude-opus-5-5` (se poate schimba cu `CLAUDE_MODEL`).
-
-## Demo
-
-- Baza de date conține două evenimente fictive: *Danube Pulse Festival* și *PixelCon 2026*.
-- Conturi demo: `Pulse Crew` (organizator), `FizzUp` (sponsor). Orice alt nume devine participant.
-- Dacă nu ești la locație, deschide o provocare și apasă **🛰️ Demo: teleport to this quest**.
-- Link-uri directe: `/?as=<nume>&event=1&tab=hype` (tab-uri: map, quests, hype, rank, me).
+Repornește serverul. Terminalul trebuie să arate `AI: Claude`. Modelul implicit este `claude-opus-5-5` (se poate schimba cu `CLAUDE_MODEL`).
 
 ## Limitări cunoscute (prototip de hackathon)
 
-- Autentificarea se face doar cu un nume, fără parolă (excepție: adminul, care are parolă).
-- Locația GPS poate fi falsificată. E nevoie de verificări suplimentare (EXIF, beacon-uri) pentru uz real.
+- Nu există resetare de parolă prin email: o face adminul (*People → Reset password*).
+- Locația GPS poate fi falsificată. Pentru uz real e nevoie de verificări suplimentare (EXIF, beacon-uri).
 - Pozele se salvează pe disc (`server/uploads`, respectiv volumul Docker `uploads`), nu într-un serviciu de stocare.
 - Parola bazei de date din `docker-compose.yml` (`questmap`) e doar pentru dezvoltare locală.

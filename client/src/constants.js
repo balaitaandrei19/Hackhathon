@@ -1,17 +1,10 @@
 /** Tipurile de provocări: eticheta, culoarea pinului și simbolul de pe hartă. */
 export const SOURCES = {
-  official: { label: "Official", color: "#7cf7ff", icon: "★" },
+  official: { label: "Official", color: "#5ef4ff", icon: "★" },
   sponsor: { label: "Sponsored", color: "#ffd23f", icon: "◆" },
   ai: { label: "AI Quest", color: "#b388ff", icon: "✦" },
   community: { label: "Community", color: "#7dff9b", icon: "●" },
 };
-
-/** Rolurile din ecranul de login. Organizer/Sponsor trimit o cerere care trebuie aprobată în /admin. */
-export const ROLES = [
-  { id: "attendee", title: "Attendee", text: "Hunt quests, rate sets, climb the board" },
-  { id: "organizer", title: "Organizer", text: "Drop official quests & read the hype" },
-  { id: "sponsor", title: "Sponsor", text: "Run branded challenges with rewards" },
-];
 
 /** Bara de jos din ecranul unui eveniment: [id, iconiță, text]. */
 export const TABS = [
@@ -41,3 +34,7 @@ export const EMPTY_QUEST = {
   reward: "",
   hashtag: "",
 };
+
+export const POINTS_PER_LEVEL = 200;
+export const levelOf = (points) => Math.floor((points || 0) / POINTS_PER_LEVEL) + 1;
+export const levelProgress = (points) => (((points || 0) % POINTS_PER_LEVEL) * 100) / POINTS_PER_LEVEL;

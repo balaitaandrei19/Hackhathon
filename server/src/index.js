@@ -18,11 +18,16 @@ import {
 import { ADMIN_USER, adminLoginEnabled, usingDefaultPassword, ensureAdminAccount } from "./admin-auth.js";
 import adminRoutes from "./routes/admin.js";
 import portalRoutes from "./routes/portal.js";
+import authRoutes from "./routes/auth.js";
+import { sessionMiddleware, sameOriginOnly, startSessionCleanup, publicUser } from "./auth.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-app.set("trust proxy", 1); // IP-ul real în spatele Render/Docker (pentru limita de login a adminului)
+app.set("trust proxy", 1); // IP-ul real și https în spatele Render/Docker (limite de login, cookie Secure)
+app.disable("x-powered-by");
 app.use(express.json({ limit: "1mb" }));
+// Fiecare cerere /api: blocăm cererile venite de pe alte site-uri, apoi citim sesiunea din cookie (req.user).
+app.use("/api", sameOriginOnly, sessionMiddleware);
 app.use("/uploads", express.static(UPLOAD_DIR, { maxAge: "1h" }));
 
 const upload = multer({
@@ -41,34 +46,8 @@ async function visibleEvent(id, user) {
   return e;
 }
 
-// ---- auth ------------------------------------------------------------------
-app.post("/api/login", async (req, res) => {
-  const name = String(req.body.name || "").trim().slice(0, 32);
-  if (!name) throw httpError(400, "Pick a name");
-  if (name.toLowerCase() === ADMIN_USER.toLowerCase()) throw httpError(403, "Admin accounts sign in at /admin");
-  const wanted = ["organizer", "sponsor"].includes(req.body.role) ? req.body.role : null;
-  const orgName = String(req.body.org_name || "").trim().slice(0, 60) || null;
-
-  // Conturile noi pornesc mereu ca participant. Cine alege „organizer” sau „sponsor”
-  // trimite o cerere, iar rolul se schimbă doar după aprobarea adminului.
-  const created = (await run(
-    "INSERT INTO users (name, role, org_name) VALUES ($1, 'attendee', $2) ON CONFLICT (name) DO NOTHING RETURNING *",
-    name, orgName
-  )).rows[0];
-  let user = created || (await get("SELECT * FROM users WHERE name = $1", name));
-  if (user.role === "admin") throw httpError(403, "Admin accounts sign in at /admin");
-  if (created) await audit({ actor: user, action: "user.created", targetType: "user", targetId: user.id });
-
-  if (wanted && user.role === "attendee" && user.role_status !== "pending") {
-    user = (await run(
-      `UPDATE users SET requested_role = $1, role_status = 'pending', role_note = NULL, role_requested_at = now(),
-         org_name = COALESCE($2, org_name)
-       WHERE id = $3 RETURNING *`, wanted, orgName, user.id
-    )).rows[0];
-    await audit({ actor: user, action: "role.requested", targetType: "user", targetId: user.id, details: { role: wanted, org_name: user.org_name } });
-  }
-  res.json(user);
-});
+// ---- conturi ----------------------------------------------------------------
+app.use("/api/auth", authRoutes);
 
 app.get("/api/me", async (req, res) => {
   const u = await currentUser(req);
@@ -80,7 +59,7 @@ app.get("/api/me", async (req, res) => {
      WHERE s.user_id = $1 ORDER BY s.created_at DESC`, u.id
   );
   const rewards = completed.filter((s) => s.status === "approved" && s.reward);
-  res.json({ ...u, points: await userPoints(u.id), completed, rewards });
+  res.json({ ...publicUser(u), points: await userPoints(u.id), completed, rewards });
 });
 
 app.get("/api/config", (_req, res) => res.json({ ai: aiEnabled }));
@@ -428,13 +407,14 @@ app.get("/api/events/:id/stream", (req, res) => subscribe(intId(req.params.id, "
 // ---- admin + portalul organizatorilor -----------------------------------------
 app.use("/api/admin", adminRoutes);
 app.use("/api/portal", portalRoutes);
-app.use("/admin", express.static(path.join(here, "..", "public", "admin")));
+app.use("/api", (_req, _res, next) => next(httpError(404, "Not found")));
 
 // ---- static client (production build) --------------------------------------
 const dist = path.join(here, "..", "..", "client", "dist");
 if (fs.existsSync(dist)) {
   app.use(express.static(dist));
-  app.get(/^\/(?!api|uploads|admin).*/, (_req, res) => res.sendFile(path.join(dist, "index.html")));
+  // Aplicația (/), portalul partenerilor (/partners) și consola adminului (/admin) sunt aceeași interfață React.
+  app.get(/^\/(?!api\/|uploads\/).*/, (_req, res) => res.sendFile(path.join(dist, "index.html")));
 }
 
 // Coduri de eroare PostgreSQL care înseamnă „date greșite de la client”, nu eroare de server.
@@ -461,6 +441,7 @@ try {
   await migrate();
   await checkAdminAccount();
   await seedIfEmpty();
+  startSessionCleanup();
 } catch (err) {
   console.error(`\n❌ ${err.message}\n`);
   await pool.end().catch(() => {});
@@ -478,7 +459,7 @@ async function checkAdminAccount() {
 const port = Number(process.env.PORT || 3001);
 const server = app.listen(port, () => {
   console.log(`QuestMap API on http://localhost:${port}  (AI: ${aiEnabled ? "Claude" : "mock mode"}, DB: ${redact(DATABASE_URL)})`);
-  console.log(`Admin & organizer console: http://localhost:${port}/admin`);
+  console.log(`Partners: http://localhost:${port}/partners   Admin: http://localhost:${port}/admin`);
 });
 
 // Oprire curată (Ctrl+C sau `docker stop`): închidem serverul și conexiunile la baza de date.
