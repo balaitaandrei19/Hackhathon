@@ -24,6 +24,9 @@ export async function currentUser(req, { required = true, allowAdmin = false } =
 /** Organizator sau sponsor aprobat de admin (rolul se schimbă doar la aprobare). */
 export const isStaff = (u) => !!u && (u.role === "organizer" || u.role === "sponsor");
 
+/** Poate publica provocări oficiale, cu premii: partenerii aprobați și adminul. */
+export const canPublish = (u) => isStaff(u) || u?.role === "admin";
+
 /** Festival vizibil în aplicație: aprobat. Proprietarul îl vede și cât e în așteptare. */
 export async function visibleEvent(id, user) {
   const e = await get("SELECT * FROM events WHERE id = $1", intId(id, "Event not found"));
