@@ -13,7 +13,7 @@ import { seedIfEmpty } from "./seed.js";
 import { audit, AI_ACTOR, SYSTEM_ACTOR } from "./audit.js";
 import {
   httpError, intId, currentUser, isStaff, haversine, userPoints, leaderboard,
-  CHALLENGE_COLUMNS, challengeWithStats, parseEventBody, visibleEvent, canPublish, winsReward, broadcastStock,
+  CHALLENGE_COLUMNS, challengeWithStats, parseEventBody, visibleEvent, canPublish, partnerById, winsReward, broadcastStock,
 } from "./lib.js";
 import { ADMIN_USER, adminLoginEnabled, usingDefaultPassword, ensureAdminAccount } from "./admin-auth.js";
 import adminRoutes from "./routes/admin.js";
@@ -134,10 +134,10 @@ app.post("/api/events", async (req, res) => {
 });
 
 app.post("/api/events/:id/sub-events", async (req, res) => {
-  const u = await currentUser(req);
+  const u = await currentUser(req, { allowAdmin: true });
   const e = await get("SELECT * FROM events WHERE id = $1", intId(req.params.id, "Event not found"));
   if (!e) throw httpError(404, "Event not found");
-  if (!isStaff(u) || e.organizer_id !== u.id) throw httpError(403, "Only the festival's organizer can add sub-events");
+  if (u.role !== "admin" && (!isStaff(u) || e.organizer_id !== u.id)) throw httpError(403, "Only the festival's organizer can add sub-events");
   const { name, kind = "artist", location_name = "", lat = null, lng = null, starts_at = null, ends_at = null } = req.body;
   if (!name) throw httpError(400, "name required");
   const { rows } = await run(
@@ -159,9 +159,12 @@ app.post("/api/events/:id/challenges", async (req, res) => {
   if (!b.title || !b.description || !b.proof) throw httpError(400, "title, description and proof are required");
   if (!Number.isFinite(b.lat) || !Number.isFinite(b.lng)) throw httpError(400, "Pick a spot on the map");
 
+  // Adminul poate publica în numele unui partener: provocarea e a lui, dar în jurnal apare adminul.
+  const author = u.role === "admin" && b.partner_id ? await partnerById(b.partner_id) : u;
+
   let source, points;
   if (official) {
-    source = b.source === "ai" ? "ai" : u.role === "sponsor" ? "sponsor" : "official";
+    source = b.source === "ai" ? "ai" : author.role === "sponsor" ? "sponsor" : "official";
     points = Math.max(10, Math.min(500, Number(b.points) || 50));
   } else {
     // Organizers seed the map first: community quests unlock once official ones exist.
@@ -195,8 +198,8 @@ app.post("/api/events/:id/challenges", async (req, res) => {
   const { rows } = await run(
     `INSERT INTO challenges (event_id, sub_event_id, creator_id, source, sponsor_name, title, description, proof, lat, lng, radius_m, points, reward, hashtag, status, reward_claimable, reward_stock)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING *`,
-    e.id, subEventId, u.id, source,
-    source === "sponsor" ? b.sponsor_name || u.org_name || u.name : b.sponsor_name || null,
+    e.id, subEventId, author.id, source,
+    source === "sponsor" ? b.sponsor_name || author.org_name || author.name : b.sponsor_name || null,
     String(b.title).slice(0, 80), String(b.description).slice(0, 400), String(b.proof).slice(0, 300),
     b.lat, b.lng, Math.max(30, Math.min(2000, Number(b.radius_m) || 150)), points,
     reward,
@@ -204,7 +207,7 @@ app.post("/api/events/:id/challenges", async (req, res) => {
     initialStatus, !!reward && b.reward_claimable === true, stock
   );
   const created = rows[0];
-  await audit({ actor: u, action: "challenge.created", targetType: "challenge", targetId: created.id, eventId: e.id, details: { title: created.title, source } });
+  await audit({ actor: u, action: "challenge.created", targetType: "challenge", targetId: created.id, eventId: e.id, details: { title: created.title, source, ...(author !== u && { for: author.name }) } });
 
   if (source === "community") {
     const verdict = await moderate(created, e);

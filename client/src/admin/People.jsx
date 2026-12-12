@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Button, CopyButton, Empty, ErrorText, Field, Segmented, Skeleton, StatusPill, stagger } from "../ui/bits.jsx";
+import { Link } from "../router.jsx";
 import Sheet from "../ui/Sheet.jsx";
 import { useToast } from "../ui/Toasts.jsx";
 import { ago } from "./logText.js";
@@ -103,6 +104,7 @@ export default function People({ onChange }) {
                 <span className="tiny muted">Decide in the review queue</span>
               ) : (
                 <>
+                  {u.role !== "attendee" && u.status === "active" && <Link to={`/partners?as=${u.id}`} className="btn tiny cyan">Open portal →</Link>}
                   <select className="input auto" value={u.role} onChange={(e) => setRoleOf(u, e.target.value)} aria-label={`Role of ${u.name}`}>
                     <option value="attendee">fan</option>
                     <option value="organizer">organizer</option>

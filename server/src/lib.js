@@ -24,6 +24,13 @@ export async function currentUser(req, { required = true, allowAdmin = false } =
 /** Organizator sau sponsor aprobat de admin (rolul se schimbă doar la aprobare). */
 export const isStaff = (u) => !!u && (u.role === "organizer" || u.role === "sponsor");
 
+/** Partenerul activ în numele căruia lucrează adminul (vezi /partners?as=ID). */
+export async function partnerById(id) {
+  const p = await get("SELECT * FROM users WHERE id = $1 AND role IN ('organizer', 'sponsor') AND status = 'active'", intId(id, "Partner not found"));
+  if (!p) throw httpError(404, "Partner not found");
+  return p;
+}
+
 /** Poate publica provocări oficiale, cu premii: partenerii aprobați și adminul. */
 export const canPublish = (u) => isStaff(u) || u?.role === "admin";
 

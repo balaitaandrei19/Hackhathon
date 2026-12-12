@@ -3,7 +3,7 @@
 | Pagina | Cine intră | Cum |
 |---|---|---|
 | **/admin** | adminul | utilizator + parolă din `server/.env` |
-| **/partners** | organizatori și sponsori | numele și parola contului de partener (aprobat sau creat de admin) |
+| **/partners** | organizatori și sponsori; adminul, cu sesiunea lui | numele și parola contului de partener (aprobat sau creat de admin) |
 | **/** | fanii | nume + parolă (își fac singuri contul) |
 
 Toate trei folosesc aceeași sesiune: un cookie sigur, valabil 30 de zile, care se prelungește singur cât e folosit. Cine s-a logat o dată intră direct în cont data viitoare.
@@ -60,6 +60,8 @@ Alte acțiuni din *People*:
 - **Reset password:** generează o parolă nouă și deconectează utilizatorul de peste tot. La primul login trebuie să o schimbe.
 - **Disable:** contul e deconectat imediat și nu se mai poate loga, până la *Enable*.
 - **Rolul:** poate fi schimbat (fan ↔ organizer ↔ sponsor). Utilizatorul trebuie să se logheze din nou.
+
+**Portalurile, din contul de admin:** în `/partners` (sau *People → Open portal*) adminul alege un partener și lucrează în portalul lui, fără să schimbe contul: festivaluri (publicate direct), artiști și scene, provocări cu premii. Festivalurile și provocările aparțin partenerului, dar în jurnal apare adminul. Parola și contul partenerului nu se pot schimba de aici.
 
 ---
 
