@@ -256,8 +256,8 @@ router.get("/log", async (req, res) => {
   const actorType = req.query.actor_type ? String(req.query.actor_type) : null;
   const eventId = req.query.event_id ? Number(req.query.event_id) : null;
   const q = req.query.q ? `%${String(req.query.q).slice(0, 60)}%` : null;
-  // Filtrul „Accounts” acoperă mai multe prefixe.
-  const prefixes = action === "accounts" ? ["auth.", "account.", "partner.", "role.", "user.", "admin."] : action ? [action] : null;
+  // Filtrul „Accounts” acoperă mai multe prefixe (conturi, prieteni, echipe).
+  const prefixes = action === "accounts" ? ["auth.", "account.", "partner.", "role.", "user.", "admin.", "friend.", "crew."] : action ? [action] : null;
   res.json(await all(
     `SELECT l.*, e.name AS event_name FROM audit_log l LEFT JOIN events e ON e.id = l.event_id
      WHERE ($1::bigint IS NULL OR l.id < $1)

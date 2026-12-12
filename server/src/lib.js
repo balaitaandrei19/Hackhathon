@@ -23,6 +23,13 @@ export async function currentUser(req, { required = true, allowAdmin = false } =
 /** Organizator sau sponsor aprobat de admin (rolul se schimbă doar la aprobare). */
 export const isStaff = (u) => !!u && (u.role === "organizer" || u.role === "sponsor");
 
+/** Festival vizibil în aplicație: aprobat. Proprietarul îl vede și cât e în așteptare. */
+export async function visibleEvent(id, user) {
+  const e = await get("SELECT * FROM events WHERE id = $1", intId(id, "Event not found"));
+  if (!e || (e.status !== "approved" && e.organizer_id !== user?.id)) throw httpError(404, "Event not found");
+  return e;
+}
+
 export function haversine(lat1, lng1, lat2, lng2) {
   const R = 6371000, toRad = (d) => (d * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1), dLng = toRad(lng2 - lng1);
