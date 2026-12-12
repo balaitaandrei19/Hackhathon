@@ -431,3 +431,21 @@ button.chip:active { transform: scale(.95); }
   .editor3d-panel { border-left: 0; border-top: 1px solid var(--line); }
   .palette { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 78px; overflow-x: auto; padding-bottom: 6px; flex: none; }
 }
+
+/* ---- pagina de profil ---- */
+.profile-link { display: inline-flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; border-radius: 10px; }
+.profile-link .avatar { transition: transform .2s var(--spring); }
+.profile-link:hover .avatar { transform: scale(1.06); }
+.profile-link.column { flex-direction: column; gap: 4px; text-align: center; }
+.profile-link.lb-name { font-weight: 700; }
+.profile-link.lb-name:has(.avatar) { overflow: visible; } /* altfel taie cercul din jurul pozei; numele lung se scurtează în .ellipsis */
+.profile-link .grow > * { display: block; }
+.profile-card { display: flex; flex-direction: column; gap: 16px; text-align: center; align-items: stretch; }
+.profile-card > .avatar { margin: 0 auto; }
+.profile-card .hero-stats > div { align-items: center; }
+.mutual-row { display: flex; gap: 14px; overflow-x: auto; padding: 4px 4px 8px; }
+.mutual { flex: 0 0 64px; flex-direction: column; gap: 6px; text-align: center; }
+.mutual small { max-width: 64px; }
+.profile-event { width: 100%; color: inherit; text-align: left; transition: border-color .2s; }
+.profile-event:hover { border-color: var(--line2); }
+.profile-event small { display: block; }

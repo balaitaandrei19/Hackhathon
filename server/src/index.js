@@ -20,6 +20,7 @@ import adminRoutes from "./routes/admin.js";
 import portalRoutes from "./routes/portal.js";
 import authRoutes from "./routes/auth.js";
 import friendRoutes from "./routes/friends.js";
+import userRoutes from "./routes/users.js";
 import claimRoutes from "./routes/claims.js";
 import mapRoutes from "./routes/maps.js";
 import { liveMap } from "./map3d.js";
@@ -70,6 +71,7 @@ app.get("/api/me", async (req, res) => {
 });
 app.use("/api/me", profileRoutes);
 app.use("/api/friends", friendRoutes);
+app.use("/api/users", userRoutes);
 app.use("/api/claims", claimRoutes);
 
 app.get("/api/config", (_req, res) => res.json({ ai: aiEnabled, social: socialProviders() }));
@@ -407,7 +409,7 @@ app.get("/api/events/:id/leaderboard", async (req, res) => {
 
 app.get("/api/events/:id/feed", async (req, res) => {
   res.json(await all(
-    `SELECT u.name AS "user", c.title AS challenge, s.points_awarded AS points, s.image_path AS image, s.created_at AS at
+    `SELECT u.id AS user_id, u.name AS "user", c.title AS challenge, s.points_awarded AS points, s.image_path AS image, s.created_at AS at
      FROM submissions s JOIN challenges c ON c.id = s.challenge_id JOIN users u ON u.id = s.user_id
      WHERE c.event_id = $1 AND s.status = 'approved' ORDER BY s.created_at DESC LIMIT 30`,
     intId(req.params.id, "Event not found")

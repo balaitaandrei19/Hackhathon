@@ -4,6 +4,7 @@ import { useAuth } from "../auth.jsx";
 import { ago } from "../admin/logText.js";
 import Avatar from "../ui/Avatar.jsx";
 import { Button, CountUp, Empty, ErrorText, Skeleton, stagger } from "../ui/bits.jsx";
+import { ProfileLink } from "./profile-link.jsx";
 import Sheet from "../ui/Sheet.jsx";
 import { useToast } from "../ui/Toasts.jsx";
 
@@ -133,15 +134,13 @@ function MyCrew({ crew, meId, busy, act, base, total, onInvite, onPickMeet }) {
       <div className="crew-members">
         {crew.members.map((m) => (
           <div key={m.id} className={`crew-member ${m.id === meId ? "me" : ""}`}>
-            <Avatar user={m} className="sm" />
-            <span className="grow ellipsis">{m.name}{m.id === meId && <span className="muted"> (you)</span>}</span>
+            <ProfileLink user={m} className="grow"><Avatar user={m} className="sm" /><span className="ellipsis">{m.name}{m.id === meId && <span className="muted"> (you)</span>}</span></ProfileLink>
             <b className="crew-member-pts">{m.points}</b>
           </div>
         ))}
         {crew.invited.map((m) => (
           <div key={m.id} className="crew-member invited">
-            <Avatar user={m} className="sm" />
-            <span className="grow ellipsis">{m.name} <span className="muted small">· invited</span></span>
+            <ProfileLink user={m} className="grow"><Avatar user={m} className="sm" /><span className="ellipsis">{m.name} <span className="muted small">· invited</span></span></ProfileLink>
             <button className="link muted small" disabled={!!busy} aria-label={`Cancel invite for ${m.name}`}
               onClick={() => act(`cancel${m.id}`, () => api.del(`${base}/${crew.id}/members/${m.id}`), ["Invite cancelled", "✕"])}>
               Cancel

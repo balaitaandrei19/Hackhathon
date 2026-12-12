@@ -4,6 +4,7 @@ import { levelOf } from "../constants.js";
 import Avatar from "../ui/Avatar.jsx";
 import { Button, Empty, ErrorText, Skeleton } from "../ui/bits.jsx";
 import { useToast } from "../ui/Toasts.jsx";
+import { ProfileLink } from "./profile-link.jsx";
 
 const suggestionReason = (p) =>
   p.mutual > 0 ? `${p.mutual} mutual friend${p.mutual > 1 ? "s" : ""}`
@@ -11,7 +12,7 @@ const suggestionReason = (p) =>
   : `Level ${levelOf(p.points)}`;
 
 /** Prietenii: adăugare după numele de utilizator, cereri, listă și sugestii. */
-export default function FriendsPage({ onBack }) {
+export default function FriendsPage({ active, onBack }) {
   const toast = useToast();
   const [data, setData] = useState(null);
   const [query, setQuery] = useState("");
@@ -22,7 +23,8 @@ export default function FriendsPage({ onBack }) {
 
   const load = useCallback(() => api.get("/api/friends").then(setData), []);
   const fail = (err) => { setError(err.message); setNonce((n) => n + 1); };
-  useEffect(() => { load().catch(fail); }, [load]);
+  // `active` redevine true la întoarcerea dintr-un profil, unde poate ai trimis sau acceptat o cerere.
+  useEffect(() => { if (active) load().catch(fail); }, [load, active]);
 
   // Căutare pe măsură ce scrii; `data` în dependențe reîmprospătează starea după o acțiune.
   const q = query.trim();
@@ -134,12 +136,14 @@ const Section = ({ title, count, children }) => (
 
 const Person = ({ p, note, bio, children }) => (
   <div className="person">
-    <Avatar user={p} />
-    <div className="grow">
-      <b className="person-name">{p.name}</b>
-      <div className="muted small">{note}</div>
-      {bio && <div className="small person-name">{bio}</div>}
-    </div>
+    <ProfileLink user={p} className="grow">
+      <Avatar user={p} />
+      <span className="grow">
+        <b className="person-name">{p.name}</b>
+        <span className="muted small">{note}</span>
+        {bio && <span className="small person-name">{bio}</span>}
+      </span>
+    </ProfileLink>
     <div className="row">{children}</div>
   </div>
 );
