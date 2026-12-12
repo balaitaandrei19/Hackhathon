@@ -13,13 +13,14 @@ import { seedIfEmpty } from "./seed.js";
 import { audit, AI_ACTOR, SYSTEM_ACTOR } from "./audit.js";
 import {
   httpError, intId, currentUser, isStaff, haversine, userPoints, leaderboard,
-  CHALLENGE_COLUMNS, challengeWithStats, parseEventBody, visibleEvent,
+  CHALLENGE_COLUMNS, challengeWithStats, parseEventBody, visibleEvent, canPublish, winsReward, broadcastStock,
 } from "./lib.js";
 import { ADMIN_USER, adminLoginEnabled, usingDefaultPassword, ensureAdminAccount } from "./admin-auth.js";
 import adminRoutes from "./routes/admin.js";
 import portalRoutes from "./routes/portal.js";
 import authRoutes from "./routes/auth.js";
 import friendRoutes from "./routes/friends.js";
+import claimRoutes from "./routes/claims.js";
 import crewRoutes from "./routes/crews.js";
 import locationRoutes, { startLocationCleanup } from "./routes/locations.js";
 import profileRoutes, { privateProfile } from "./routes/profile.js";
