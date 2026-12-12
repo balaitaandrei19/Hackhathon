@@ -32,6 +32,8 @@ export const EMPTY_QUEST = {
   points: "",
   radius_m: 150,
   reward: "",
+  reward_claimable: true,
+  reward_stock: "",
   hashtag: "",
 };
 

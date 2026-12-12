@@ -3,13 +3,16 @@ import { api } from "../api.js";
 import { formatTime } from "../lib/format.js";
 import { Button, Empty, Skeleton, StatusPill, stagger } from "../ui/bits.jsx";
 import FestivalForm from "../ui/FestivalForm.jsx";
+import RedeemBox from "../ui/RedeemBox.jsx";
 import { useToast } from "../ui/Toasts.jsx";
+import AdminQuest from "./AdminQuest.jsx";
 
 /** Toate festivalurile, cu status; adminul poate publica direct unul nou. */
 export default function Festivals({ go }) {
   const toast = useToast();
   const [list, setList] = useState(null);
   const [showForm, setShowForm] = useState(false);
+  const [questFor, setQuestFor] = useState(null); // festivalul la care adaug o provocare
   const load = useCallback(() => api.get("/api/admin/events").then(setList).catch(() => {}), []);
   useEffect(() => { load(); }, [load]);
 
@@ -47,12 +50,27 @@ export default function Festivals({ go }) {
                   </td>
                   <td>{e.organizer_name || <span className="dim">—</span>}</td>
                   <td className="small">{e.starts_at ? formatTime(e.starts_at) : <span className="dim">—</span>}</td>
-                  <td><b>{e.challenge_count}</b></td>
+                  <td>
+                    <b>{e.challenge_count}</b>
+                    {e.status === "approved" && <div><button className="link tiny" onClick={() => setQuestFor(e.id)}>＋ quest</button></div>}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      )}
+      <RedeemBox />
+      {questFor && (
+        <AdminQuest
+          eventId={questFor}
+          onClose={() => setQuestFor(null)}
+          onCreated={() => {
+            setQuestFor(null);
+            toast("Quest is live on the map!", { icon: "🚀", kind: "ok" });
+            load();
+          }}
+        />
       )}
     </div>
   );

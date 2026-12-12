@@ -1,10 +1,10 @@
 // API-ul adminului: /api/admin/*  (doar cu sesiunea adminului; login: POST /api/auth/admin-login)
 import { Router } from "express";
-import { all, get, run } from "../db.js";
+import { all, get, run, transaction } from "../db.js";
 import { audit } from "../audit.js";
 import { broadcast } from "../live.js";
 import { refreshHype } from "../hype.js";
-import { httpError, intId, leaderboard, challengeWithStats, parseEventBody } from "../lib.js";
+import { httpError, intId, leaderboard, challengeWithStats, parseEventBody, winsReward, broadcastStock } from "../lib.js";
 import { requireAdmin } from "../admin-auth.js";
 import { hashPassword, generatePassword, validateName, publicUser, endAllSessions } from "../auth.js";
 
@@ -230,12 +230,16 @@ router.post("/submissions/:id", async (req, res) => {
   const reason = approve
     ? `✅ Approved by an admin${note ? `: ${note}` : ""}`
     : `❌ Rejected by an admin${note ? `: ${note}` : ""}`;
-  const updated = (await run(
-    `UPDATE submissions SET status = $2, points_awarded = $3, reason = $4, review_note = $5, reviewed_at = now()
-     WHERE id = $1 AND status = 'pending_review' RETURNING *`,
-    id, approve ? "approved" : "rejected", approve ? s.points : 0, reason, note
-  )).rows[0];
+  const updated = await transaction(async (tx) => {
+    const won = approve && (await winsReward(tx, s.challenge_id));
+    return (await tx.run(
+      `UPDATE submissions SET status = $2, points_awarded = $3, reason = $4, review_note = $5, reviewed_at = now(), reward_won = $6
+       WHERE id = $1 AND status = 'pending_review' RETURNING *`,
+      id, approve ? "approved" : "rejected", approve ? s.points : 0, reason, note, won
+    )).rows[0];
+  });
   if (!updated) throw httpError(409, "This photo was already reviewed");
+  if (updated.reward_won) await broadcastStock(s.event_id, s.challenge_id);
   if (approve) {
     broadcast(s.event_id, "leaderboard", await leaderboard(s.event_id));
     broadcast(s.event_id, "activity", { user: s.user_name, challenge: s.title, points: s.points, image: s.image_path, at: new Date().toISOString() });

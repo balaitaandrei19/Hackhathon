@@ -7,6 +7,7 @@ import { ChangePasswordForm } from "../ui/ChangePassword.jsx";
 import { Button, CountUp, Empty, Skeleton, StatusPill, stagger } from "../ui/bits.jsx";
 import FestivalForm from "../ui/FestivalForm.jsx";
 import { MiniMap } from "../ui/MapPicker.jsx";
+import RedeemBox from "../ui/RedeemBox.jsx";
 import { useToast } from "../ui/Toasts.jsx";
 
 /** Portalul partenerului: cifre, festivalurile proprii (cu aprobare), provocările lui și contul. */
@@ -92,6 +93,8 @@ export default function PartnerPortal() {
         </div>
       )}
 
+      <RedeemBox />
+
       <section className="stack">
         <h2 className="section-title">Your quests</h2>
         {data?.challenges.length === 0 && <Empty icon="🎯">Quests you create in the app show up here with live completion counts.</Empty>}
@@ -102,7 +105,7 @@ export default function PartnerPortal() {
               <tbody>
                 {data.challenges.map((c) => (
                   <tr key={c.id}>
-                    <td><b>{c.title}</b>{c.reward && <div className="tiny muted">🎁 {c.reward}</div>}</td>
+                    <td><b>{c.title}</b>{c.reward && <div className="tiny muted">🎁 {c.reward}{c.reward_stock != null && ` · ${c.won} of ${c.reward_stock} won`}{c.reward_claimable && ` · ${c.claimed} handed out`}</div>}</td>
                     <td className="muted">{c.event_name}</td>
                     <td><StatusPill status={c.status} /></td>
                     <td><b>{c.completions}</b></td>

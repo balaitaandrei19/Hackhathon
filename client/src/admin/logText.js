@@ -40,6 +40,7 @@ const ACTIONS = {
   "submission.approved": (d) => `approved ${d.user}'s photo for “${d.challenge}”${d.points ? ` (+${d.points})` : ""}`,
   "submission.rejected": (d) => `rejected ${d.user}'s photo for “${d.challenge}”`,
   "submission.ai_flagged": (d) => `sent ${d.user}'s photo for “${d.challenge}” to admin review`,
+  "reward.claimed": (d) => `handed out “${d.reward}” to ${d.user} (${d.challenge})`,
   "admin.login": "signed in to the console",
   "admin.login_failed": (d) => `failed admin sign-in${d.username ? ` as “${d.username}”` : ""}`,
 };

@@ -6,6 +6,7 @@ import { confetti } from "../lib/confetti.js";
 import { distanceMeters, formatDistance } from "../lib/format.js";
 import { buildStoryCard, shareCaption, shareOrDownload } from "../lib/share.js";
 import { Button, ErrorText } from "../ui/bits.jsx";
+import RewardQr from "../ui/RewardQr.jsx";
 import ShareButtons from "../ui/ShareButtons.jsx";
 import Sheet from "../ui/Sheet.jsx";
 import { useToast } from "../ui/Toasts.jsx";
@@ -23,6 +24,7 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [shareMsg, setShareMsg] = useState("");
+  const [showQr, setShowQr] = useState(false);
   const fileInput = useRef(null);
 
   const src = SOURCES[quest.source];
@@ -30,6 +32,9 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
   const distance = distanceMeters(geo.location, quest);
   const inRange = distance != null && distance <= quest.radius_m + Math.min(geo.location?.accuracy || 0, 200);
   const completed = quest.my_status === "approved" || result?.status === "approved";
+  const submissionId = result?.status === "approved" ? result.id : quest.my_submission_id;
+  const won = result?.status === "approved" ? !!result.reward : quest.my_reward_won;
+  const soldOut = quest.rewards_left === 0;
   const waiting = quest.my_status === "pending_review" && !result;
   const isMine = quest.creator_id === user.id;
   // Cât de aproape ești, ca procent (pentru inelul de distanță).
@@ -94,7 +99,15 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
       <h2 className="quest-title">{quest.title}</h2>
       <p className="quest-desc">{quest.description}</p>
       <div className="proof"><b>📸 Proof:</b> {quest.proof}</div>
-      {quest.reward && <div className="reward">🎁 Reward: {quest.reward}</div>}
+      {quest.reward && (
+        <div className={`reward ${soldOut && !won ? "gone" : ""}`}>
+          🎁 Reward: {quest.reward}
+          {quest.reward_claimable && !completed && !soldOut && <small> · claim with a QR code</small>}
+          {quest.reward_stock != null && !won && (
+            <div className="small">{soldOut ? (completed ? "All rewards were already taken. The points are yours." : "All rewards are gone. You can still earn the points.") : `${quest.rewards_left} of ${quest.reward_stock} left`}</div>
+          )}
+        </div>
+      )}
 
       <div className="distance-row">
         <div className="distance-ring" style={{ "--p": inRange ? 100 : closeness }}>
@@ -161,11 +174,16 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
       {completed && !result && <div className="verdict approved"><div className="verdict-head">✅ You completed this quest</div></div>}
       <ErrorText>{error}</ErrorText>
 
+      {completed && won && quest.reward_claimable && submissionId && (
+        <button className="btn primary block" onClick={() => setShowQr(true)}>🎁 Show my reward QR</button>
+      )}
+      {showQr && <RewardQr submissionId={submissionId} onClose={() => setShowQr(false)} />}
+
       {completed && (
         <ShareButtons
           quest={quest} eventName={ev.name} points={quest.points}
           photo={result?.image || quest.my_photo || null}
-          submissionId={result?.status === "approved" ? result.id : quest.my_submission_id}
+          submissionId={submissionId}
         />
       )}
       <div className="share-row">

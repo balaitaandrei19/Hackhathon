@@ -21,10 +21,10 @@ function ClickToPick({ onPick }) {
 }
 
 /** Hartă pe care dai click ca să pui pinul. `value` = { lat, lng } sau null. */
-export function MapPicker({ value, onChange, emoji, height = 280 }) {
+export function MapPicker({ value, onChange, emoji, height = 280, zoom = 12 }) {
   return (
     <div className="map-frame" style={{ height }}>
-      <MapContainer center={value ? [value.lat, value.lng] : DEFAULT_CENTER} zoom={12} style={{ height: "100%" }} attributionControl>
+      <MapContainer center={value ? [value.lat, value.lng] : DEFAULT_CENTER} zoom={zoom} style={{ height: "100%" }} attributionControl>
         <TileLayer url={TILE_URL} attribution={ATTRIBUTION} className="dark-tiles" maxZoom={19} />
         <ClickToPick onPick={onChange} />
         {value && <Marker position={[value.lat, value.lng]} icon={emojiPin(emoji)} />}

@@ -48,7 +48,7 @@ export default function QuestList({ ev, location, onSelect }) {
                 </div>
                 <b>{q.title}</b>
                 <div className="muted small">
-                  {q.completions} completed{q.dist != null && ` · ${formatDistance(q.dist)} away`}{q.reward && " · 🎁 reward"}
+                  {q.completions} completed{q.dist != null && ` · ${formatDistance(q.dist)} away`}{q.reward && (q.rewards_left === 0 ? " · 🎁 all gone" : q.rewards_left != null ? ` · 🎁 ${q.rewards_left} left` : " · 🎁 reward")}
                 </div>
               </div>
               <div className="quest-pts">+{q.points}</div>

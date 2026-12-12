@@ -65,8 +65,8 @@ export async function seedIfEmpty() {
       );
     const challenge = (eventId, sub_event_id, creator, source, sponsor_name, title, description, proof, lat, lng, radius, points, reward, hashtag) =>
       insertId(
-        `INSERT INTO challenges (event_id, sub_event_id, creator_id, source, sponsor_name, title, description, proof, lat, lng, radius_m, points, reward, hashtag)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+        `INSERT INTO challenges (event_id, sub_event_id, creator_id, source, sponsor_name, title, description, proof, lat, lng, radius_m, points, reward, hashtag, reward_claimable)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $13::text IS NOT NULL)`,
         eventId, sub_event_id, creator, source, sponsor_name, title, description, proof, lat, lng, radius, points, reward, hashtag
       );
 
@@ -96,11 +96,13 @@ export async function seedIfEmpty() {
     // A few approved submissions so the leaderboard isn't empty
     const subm = (userId, challengeId, pts, minsAgo) =>
       run(
-        `INSERT INTO submissions (challenge_id, user_id, image_path, image_hash, status, confidence, reason, points_awarded, created_at)
-         VALUES ($1, $2, '', $3, 'approved', 0.9, 'Seed data', $4, now() - make_interval(mins => $5))`,
+        `INSERT INTO submissions (challenge_id, user_id, image_path, image_hash, status, confidence, reason, points_awarded, created_at, reward_won)
+         VALUES ($1, $2, '', $3, 'approved', 0.9, 'Seed data', $4, now() - make_interval(mins => $5),
+                 (SELECT reward IS NOT NULL FROM challenges WHERE id = $1))`,
         challengeId, userId, `seed-${userId}-${challengeId}`, pts, minsAgo
       );
     const ids = await all("SELECT id, points FROM challenges WHERE event_id = $1 ORDER BY id", ev);
+    await run("UPDATE challenges SET reward_stock = 50 WHERE id = $1", ids[3].id); // FizzUp Toast: premii limitate
     await subm(fans[1], ids[0].id, ids[0].points, 50);
     await subm(fans[1], ids[1].id, ids[1].points, 40);
     await subm(fans[2], ids[1].id, ids[1].points, 35);

@@ -60,13 +60,27 @@ Limitări impuse de Meta: login-ul cu Instagram merge doar pentru conturi **prof
 
 Cine are deja cont cu parolă își leagă Facebook / Instagram din *My account → Connected accounts*. Conturile nu se unesc automat după nume.
 
+## Premii cu cod QR
+
+1. Organizatorul, sponsorul sau adminul creează o provocare, scrie un premiu la *Reward* și lasă bifat *Claim with a QR code*. Adminul face asta din `/admin` → *Festivals* → *＋ quest*.
+2. Fanul rezolvă provocarea. După aprobarea pozei vede butonul *Show my reward QR*, în provocare și în tab-ul *Me → Rewards wallet*.
+3. Echipa scanează QR-ul cu camera telefonului sau cu *Scan QR* din portal / consolă (ori scrie codul), se loghează dacă e nevoie și apasă *Mark as handed out*.
+
+**Stoc:** la *How many rewards* se poate pune un număr limitat de premii. Premiul se dă la aprobarea pozei, în ordinea aprobării; când stocul s-a terminat, provocarea dă doar puncte. O poză care așteaptă adminul nu rezervă un premiu.
+
+**Scanner:** camera live merge doar pe `https` (sau `localhost`). Pe `http` se poate fotografia QR-ul din același panou.
+
+Codul merge o singură dată. Premiul poate fi predat doar de cel care a creat provocarea, de organizatorul festivalului sau de admin. Fiecare predare apare în jurnal.
+
+QR-ul conține adresa de la care fanul a deschis aplicația. Dacă o deschide pe `localhost`, telefonul altcuiva nu o poate accesa: la teste folosește `http://<IP-calculator>:3001`.
+
 ## Structura proiectului
 
 | Cale | Ce este |
 |---|---|
 | `server/src/index.js` | API Express: reguli de joc, geofence, verificare AI, clasament, actualizări live (SSE) |
 | `server/src/auth.js` | Parole (scrypt), sesiuni cookie, protecție CSRF, limitarea încercărilor |
-| `server/src/routes/` | `auth.js` (conturi), `oauth.js` (login social), `profile.js`, `friends.js`, `admin.js` (consola), `portal.js` (parteneri) |
+| `server/src/routes/` | `auth.js` (conturi), `oauth.js` (login social), `profile.js`, `friends.js`, `claims.js` (predarea premiilor), `admin.js` (consola), `portal.js` (parteneri) |
 | `server/src/photo.js` | Curățarea pozelor de dovadă: JPEG fără metadate (EXIF / GPS), maxim 2048 px |
 | `server/src/audit.js` | Jurnalul de acțiuni |
 | `server/src/db.js`, `migrate.js` | Conexiunea la PostgreSQL și aplicarea migrațiilor |
@@ -177,7 +191,7 @@ Cererile către `/api` și `/uploads` sunt trimise automat la serverul de pe por
 
 ### Cum schimbi schema
 
-Nu modifica migrațiile care au rulat deja. Creezi un fișier nou, de exemplu `server/db/migrations/006_badges.sql`:
+Nu modifica migrațiile care au rulat deja. Creezi un fișier nou, de exemplu `server/db/migrations/008_badges.sql`:
 
 ```sql
 ALTER TABLE users ADD COLUMN badge TEXT;

@@ -31,7 +31,7 @@ ADMIN_PASSWORD=parola-ta
 |---|---|
 | **Overview** | Cifre live (fani, parteneri, festivaluri, provocări, poze, cine e online), ce așteaptă decizia ta, activitatea recentă |
 | **Review queue** | Aprobi sau respingi, cu o notă opțională salvată în jurnal: cereri de cont de partener, festivaluri noi, provocări și poze semnalate de AI |
-| **Festivals** | Toate festivalurile cu statusul lor; *New festival* publică direct unul (cu pin pe hartă) |
+| **Festivals** | Toate festivalurile cu statusul lor; *New festival* publică direct unul (cu pin pe hartă), *＋ quest* adaugă o provocare oficială (cu premiu, dacă vrei), iar *Hand out a reward* verifică un cod de premiu |
 | **People** | Toate conturile; *Create partner account* (cu parolă generată), *Reset password*, *Disable / Enable*, schimbarea rolului |
 | **Activity log** | Jurnalul complet, cu filtre (Accounts, Festivals, Quests, Photos), după cine a acționat și căutare |
 
@@ -113,6 +113,7 @@ Fiecare acțiune se scrie în tabela `audit_log`, cu momentul, cine a acționat 
 | `challenge.ai_approved`, `challenge.ai_flagged`, `challenge.ai_removed` | decizia AI |
 | `challenge.approved`, `challenge.removed` | decizia adminului |
 | `submission.approved`, `submission.rejected`, `submission.ai_flagged` | poze (AI, sistem sau admin) |
+| `reward.claimed` | premiu predat după scanarea codului QR |
 | `admin.login`, `admin.login_failed` | login-uri în consolă |
 
 ```sql
@@ -171,6 +172,8 @@ Rulează întâi `npm run db:reset`. Toate conturile demo au parola `questmap`.
 | POST | `/users/:id/status` | `{status: active \| disabled}` |
 | POST | `/users/:id/role` | `{role: attendee \| organizer \| sponsor}` |
 | GET | `/log` | `?limit=&before=&action=&actor_type=&event_id=&q=` (`action=accounts` = toate acțiunile pe conturi) |
+
+**Premii** (`/api/claims/:code`): `GET` verifică un cod, `POST` îl marchează ca predat (a doua oară întoarce `409`).
 
 **Partener** (`/api/portal/me`) și restul API-ului jocului folosesc sesiunea cookie. Vechiul header `x-user-id` nu mai e acceptat.
 
