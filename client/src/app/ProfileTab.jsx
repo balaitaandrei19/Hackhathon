@@ -54,17 +54,21 @@ export default function ProfileTab({ eventId, onView }) {
       <h3 className="section-title">🎁 Rewards wallet</h3>
       {me.rewards.length === 0 && <div className="muted small">Complete official or sponsored quests with a 🎁 to unlock rewards.</div>}
       <div className="stack stagger">
-        {me.rewards.map((r, i) => (
-          <div key={r.id} className="reward-ticket" style={stagger(i)}>
-            <div>
-              <b>{r.reward}</b>
-              <div className="muted small">{r.title} · {r.event_name}</div>
-            </div>
-            {!r.reward_claimable ? <code>QM-{String(r.id).padStart(5, "0")}</code>
-              : r.claimed_at ? <span className="pill approved">✓ Claimed</span>
-              : <button className="btn small primary" onClick={() => setQrFor(r.id)}>Show QR</button>}
-          </div>
-        ))}
+        {me.rewards.map((r, i) => {
+          const open = r.reward_claimable && !r.claimed_at ? () => setQrFor(r.id) : null;
+          const Tag = open ? "button" : "div"; // premiul neridicat e apăsabil cu totul
+          return (
+            <Tag key={r.id} className="reward-ticket" style={stagger(i)} {...(open && { type: "button", onClick: open })}>
+              <div>
+                <b>{r.reward}</b>
+                <div className="muted small">{r.title} · {r.event_name}</div>
+              </div>
+              {!r.reward_claimable ? <code>QM-{String(r.id).padStart(5, "0")}</code>
+                : r.claimed_at ? <span className="pill approved">✓ Claimed</span>
+                : <span className="btn small primary">Show QR</span>}
+            </Tag>
+          );
+        })}
       </div>
 
       {qrFor && <RewardQr submissionId={qrFor} onClose={() => { setQrFor(null); load(); }} />}
