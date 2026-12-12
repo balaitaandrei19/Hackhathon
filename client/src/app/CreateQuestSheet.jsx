@@ -5,6 +5,7 @@ import { EMPTY_QUEST } from "../constants.js";
 import { Button, ErrorText, Field, stagger } from "../ui/bits.jsx";
 import { MapPicker } from "../ui/MapPicker.jsx";
 import Sheet from "../ui/Sheet.jsx";
+import WindowPicker, { NO_WINDOW, windowPayload } from "../ui/WindowPicker.jsx";
 import { useToast } from "../ui/Toasts.jsx";
 
 /**
@@ -20,6 +21,7 @@ export default function CreateQuestSheet({ ev, at, aiOn, pickSpot = false, partn
   const staff = isPartner(author) || author.role === "admin";
   const [spot, setSpot] = useState(at);
   const [form, setForm] = useState({ ...EMPTY_QUEST, points: staff ? 50 : 25 });
+  const [when, setWhen] = useState(NO_WINDOW);
   const [theme, setTheme] = useState("");
   const [ideas, setIdeas] = useState(null);
   const [busy, setBusy] = useState(""); // '' | 'ai' | 'save' | 'all'
@@ -33,14 +35,15 @@ export default function CreateQuestSheet({ ev, at, aiOn, pickSpot = false, partn
     setBusy("ai");
     setError("");
     try {
-      setIdeas(await api.post(`/api/events/${ev.id}/generate-quests`, { theme, count: 4 }));
+      setIdeas(await api.post(`/api/events/${ev.id}/generate-quests`, { theme, count: 4, sub_event_id: form.sub_event_id ? Number(form.sub_event_id) : undefined }));
       setBusy("");
     } catch (err) {
       fail(err);
     }
   }
 
-  const applyIdea = (idea) =>
+  const applyIdea = (idea) => {
+    setWhen((w) => (idea.during_set ? { ...w, kind: "set" } : w.kind === "set" ? NO_WINDOW : w));
     setForm((f) => ({
       ...f,
       title: idea.title,
@@ -51,9 +54,10 @@ export default function CreateQuestSheet({ ev, at, aiOn, pickSpot = false, partn
       hashtag: idea.hashtag,
       _ai: true,
     }));
+  };
 
   /** Corpul cererii către server. */
-  const payload = (q, lat, lng, fromAi) => ({
+  const payload = (q, lat, lng, fromAi, window) => ({
     ...q,
     sub_event_id: q.sub_event_id ? Number(q.sub_event_id) : null,
     points: Number(q.points),
@@ -63,6 +67,7 @@ export default function CreateQuestSheet({ ev, at, aiOn, pickSpot = false, partn
     source: fromAi ? "ai" : undefined,
     sponsor_name: author.role === "sponsor" ? author.org_name || author.name : undefined,
     partner_id: partner?.id,
+    window: staff ? window : undefined,
   });
 
   async function save(e) {
@@ -70,7 +75,7 @@ export default function CreateQuestSheet({ ev, at, aiOn, pickSpot = false, partn
     setBusy("save");
     setError("");
     try {
-      onCreated(await api.post(`/api/events/${ev.id}/challenges`, payload(form, spot.lat, spot.lng, form._ai)));
+      onCreated(await api.post(`/api/events/${ev.id}/challenges`, payload(form, spot.lat, spot.lng, form._ai, windowPayload(when))));
     } catch (err) {
       // Moderarea AI: „review” = provocarea e salvată și așteaptă adminul → închidem panoul.
       // „removed” (sau orice altă eroare) rămâne afișată în formular.
@@ -89,7 +94,7 @@ export default function CreateQuestSheet({ ev, at, aiOn, pickSpot = false, partn
     try {
       let last;
       for (const idea of ideas) {
-        last = await api.post(`/api/events/${ev.id}/challenges`, payload({ ...idea, radius_m: 150 }, idea.lat, idea.lng, true));
+        last = await api.post(`/api/events/${ev.id}/challenges`, payload({ ...idea, radius_m: 150 }, idea.lat, idea.lng, true, { kind: idea.during_set ? "set" : "none" }));
       }
       onCreated(last);
     } catch (err) {
@@ -124,7 +129,7 @@ export default function CreateQuestSheet({ ev, at, aiOn, pickSpot = false, partn
               <button key={i} type="button" className={`idea ${form.title === idea.title ? "on" : ""}`} style={stagger(i)} onClick={() => applyIdea(idea)}>
                 <b>{idea.title}</b>
                 <span>{idea.description}</span>
-                <small>@ {idea.anchor} · +{idea.points}</small>
+                <small>@ {idea.anchor}{idea.during_set ? " · during the set" : ""} · +{idea.points}</small>
               </button>
             ))}
             {staff && (
@@ -162,6 +167,7 @@ export default function CreateQuestSheet({ ev, at, aiOn, pickSpot = false, partn
           <input value={form.hashtag} onChange={field("hashtag")} placeholder="NoSpaces" />
         </Field>
       </div>
+      {staff && <WindowPicker value={when} onChange={setWhen} set={ev.sub_events.find((s) => s.id === Number(form.sub_event_id))} />}
       {staff && (
         <Field label="Reward (optional)">
           <input value={form.reward} onChange={field("reward")} placeholder="e.g. free drink at the sponsor bar" maxLength={120} />

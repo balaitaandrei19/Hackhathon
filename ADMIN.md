@@ -71,6 +71,10 @@ Un organizator aprobat trimite din portal *Request a festival* (nume, tip, iconi
 
 ---
 
+### Programul și flash quests
+
+Din *Festivals* → *line-up* poți edita programul oricărui festival (organizatorul o face din portal). La *＋ quest* alegi când e deschisă provocarea: oricând, în timpul unui set, într-un interval sau ca flash quest. Detalii în [`README.md`](README.md).
+
 ### Harta 3D
 
 Opțională, pentru orice festival. Adminul o adaugă direct din *Festivals* (coloana *3D map*); organizatorul o propune din portal, iar tu o previzualizezi și o aprobi din *Review queue*. *Remove*, din editor, lasă festivalul doar cu harta 2D.
@@ -119,6 +123,9 @@ Fiecare acțiune se scrie în tabela `audit_log`, cu momentul, cine a acționat 
 | `account.created`, `account.password_reset`, `account.disabled`, `account.enabled`, `role.changed` | acțiunile adminului pe conturi |
 | `event.requested`, `event.approved`, `event.rejected`, `event.created`, `subevent.created` | festivaluri și lineup |
 | `map3d.proposed`, `map3d.published`, `map3d.approved`, `map3d.rejected`, `map3d.removed` | harta 3D a unui festival |
+| `subevent.updated`, `subevent.deleted` | set mutat, redenumit sau scos din program |
+| `lineup.saved`, `lineup.unsaved` | un fan salvează sau scoate un set |
+| `challenge.flash_started` | flash quest anunțată fanilor, când devine activă (`system`) |
 | `challenge.created`, `challenge.deleted` | provocări create sau șterse de autor (cele șterse sunt doar ascunse: rezolvările și punctele participanților rămân) |
 | `challenge.ai_approved`, `challenge.ai_flagged`, `challenge.ai_removed` | decizia AI |
 | `challenge.approved`, `challenge.removed` | decizia adminului |

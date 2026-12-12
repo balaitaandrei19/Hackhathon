@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { fromInput } from "../lib/time.js";
 import { Button, ErrorText, Field } from "./bits.jsx";
 import { MapPicker } from "./MapPicker.jsx";
 
@@ -28,7 +29,7 @@ export default function FestivalForm({ onSubmit, submitLabel, onCancel }) {
     }
     setBusy(true);
     try {
-      await onSubmit({ ...f, lat: spot.lat, lng: spot.lng, starts_at: f.starts_at || null, ends_at: f.ends_at || null });
+      await onSubmit({ ...f, lat: spot.lat, lng: spot.lng, starts_at: fromInput(f.starts_at), ends_at: fromInput(f.ends_at) });
     } catch (err) {
       setError(err.message);
       setNonce((n) => n + 1);

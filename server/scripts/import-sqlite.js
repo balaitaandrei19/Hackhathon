@@ -43,6 +43,7 @@ async function main() {
   }
 
   await transaction(async ({ run }) => {
+    await run("SET LOCAL TIME ZONE 'Europe/Bucharest'"); // în SQLite orele festivalurilor erau fără fus orar
     if (force) await run(`TRUNCATE ${TABLES.join(", ")} RESTART IDENTITY CASCADE`);
     for (const table of TABLES) {
       const rows = sqlite.prepare(`SELECT * FROM ${table}`).all();

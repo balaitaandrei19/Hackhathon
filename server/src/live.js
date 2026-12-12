@@ -11,7 +11,10 @@ export function subscribe(eventId, res) {
   const set = channels.get(eventId) || new Set();
   set.add(res);
   channels.set(eventId, set);
-  const ping = setInterval(() => res.write(": ping\n\n"), 25000);
+  // Semn de viață vizibil și pentru aplicație: dacă nu ajunge (ex. un tunel care nu lasă SSE), clientul trece pe verificări periodice.
+  const alive = () => res.write("event: ping\ndata: {}\n\n");
+  alive();
+  const ping = setInterval(alive, 20000);
   res.on("close", () => {
     clearInterval(ping);
     set.delete(res);

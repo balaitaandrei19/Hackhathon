@@ -23,7 +23,7 @@ router.get("/me", async (req, res) => {
               (SELECT score FROM hype h WHERE h.target_key = 'e:' || e.id) AS hype, ${MAP3D_COLUMNS}
        FROM events e WHERE e.organizer_id = $1 ORDER BY e.created_at DESC`, u.id),
     all(
-      `SELECT c.id, c.title, c.status, c.source, c.points, c.reward, c.reward_claimable, c.reward_stock, c.created_at, e.name AS event_name, e.id AS event_id,
+      `SELECT c.id, c.title, c.status, c.source, c.points, c.reward, c.reward_claimable, c.reward_stock, c.window_kind, c.active_from, c.active_until, c.created_at, e.name AS event_name, e.id AS event_id,
               (SELECT COUNT(*) FROM submissions s WHERE s.challenge_id = c.id AND s.status = 'approved') AS completions,
               (SELECT COUNT(*) FROM submissions s WHERE s.challenge_id = c.id AND s.claimed_at IS NOT NULL) AS claimed,
               (SELECT COUNT(*) FROM submissions s WHERE s.challenge_id = c.id AND s.reward_won) AS won

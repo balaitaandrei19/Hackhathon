@@ -13,6 +13,8 @@
     "ai:check": "node --env-file-if-exists=.env scripts/check-ai.js",
     "db:migrate": "node --env-file-if-exists=.env src/migrate.js",
     "db:reset": "node --env-file-if-exists=.env scripts/reset-db.js",
+    "demo:lineup": "node --env-file-if-exists=.env scripts/demo-lineup.js",
+    "demo:flash": "node --env-file-if-exists=.env scripts/demo-flash.js",
     "db:demo-3d": "node --env-file-if-exists=.env scripts/demo-3d.js",
     "db:import-sqlite": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env scripts/import-sqlite.js"
   },

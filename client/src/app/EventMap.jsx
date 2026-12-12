@@ -1,10 +1,10 @@
 import L from "leaflet";
 import { Circle, MapContainer, Marker, TileLayer, useMapEvents } from "react-leaflet";
 import { SOURCES } from "../constants.js";
-import { draftHtml, friendHtml, meetHtml, questHtml, stageHtml, YOU_HTML } from "./pins.js";
+import { draftHtml, friendHtml, meetHtml, pinState, questHtml, stageHtml, YOU_HTML } from "./pins.js";
 
 // ---- iconițele de pe hartă (HTML-ul e în pins.js, comun cu harta 3D) ----
-const questIcon = (color, symbol, state) => L.divIcon({ className: "", html: questHtml(color, symbol, state), iconSize: [36, 44], iconAnchor: [18, 42] });
+const questIcon = (color, symbol, state) => cachedIcon(questHtml(color, symbol, state), [36, 44], [18, 42]);
 const youIcon = L.divIcon({ className: "", html: YOU_HTML, iconSize: [20, 20], iconAnchor: [10, 10] });
 const stageIcon = (label) => L.divIcon({ className: "", html: stageHtml(label), iconSize: [0, 0] });
 const draftIcon = L.divIcon({ className: "", html: draftHtml, iconSize: [36, 44], iconAnchor: [18, 42] });
@@ -35,7 +35,7 @@ function PickOnClick({ enabled, onPick }) {
  * `social`: prietenii care își arată locația și punctul de întâlnire al echipei (vezi useSocial).
  * `meetDraft`: locul ales pentru un punct de întâlnire nou, cât timp panoul lui e deschis.
  */
-export default function EventMap({ ev, location, selectedId, onSelect, pickMode, onPick, draft, social, meetDraft }) {
+export default function EventMap({ ev, now, location, selectedId, onSelect, pickMode, onPick, draft, social, meetDraft }) {
   const meet = meetDraft || social?.crew?.meet;
   // O singură etichetă pentru fiecare loc (mai mulți artiști pot cânta pe aceeași scenă).
   const stages = [];
@@ -74,7 +74,7 @@ export default function EventMap({ ev, location, selectedId, onSelect, pickMode,
           <Marker
             key={c.id}
             position={[c.lat, c.lng]}
-            icon={questIcon(src.color, src.icon, { done: c.my_status === "approved", selected: c.id === selectedId })}
+            icon={questIcon(src.color, src.icon, pinState(c, now, selectedId))}
             eventHandlers={{ click: () => !pickMode && onSelect(c.id) }}
           />
         );
