@@ -11,7 +11,7 @@ export async function sharePage(req, res) {
   const s = await get(
     `SELECT s.id, s.image_path, s.points_awarded, u.name AS "user", c.title, c.description, e.id AS event_id, e.name AS event
      FROM submissions s JOIN challenges c ON c.id = s.challenge_id JOIN events e ON e.id = c.event_id JOIN users u ON u.id = s.user_id
-     WHERE s.id = $1 AND s.status = 'approved' AND c.status = 'approved' AND e.status = 'approved'`,
+     WHERE s.id = $1 AND s.status = 'approved' AND e.status = 'approved'`,
     intId(req.params.id, "Not found")
   );
   if (!s) throw httpError(404, "Not found");

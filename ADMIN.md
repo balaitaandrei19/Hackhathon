@@ -109,7 +109,7 @@ Fiecare acțiune se scrie în tabela `audit_log`, cu momentul, cine a acționat 
 | `partner.requested`, `partner.approved`, `partner.rejected` | cereri de cont de partener |
 | `account.created`, `account.password_reset`, `account.disabled`, `account.enabled`, `role.changed` | acțiunile adminului pe conturi |
 | `event.requested`, `event.approved`, `event.rejected`, `event.created`, `subevent.created` | festivaluri și lineup |
-| `challenge.created`, `challenge.deleted` | provocări create sau șterse de autor |
+| `challenge.created`, `challenge.deleted` | provocări create sau șterse de autor (cele șterse sunt doar ascunse: rezolvările și punctele participanților rămân) |
 | `challenge.ai_approved`, `challenge.ai_flagged`, `challenge.ai_removed` | decizia AI |
 | `challenge.approved`, `challenge.removed` | decizia adminului |
 | `submission.approved`, `submission.rejected`, `submission.ai_flagged` | poze (AI, sistem sau admin) |

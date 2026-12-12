@@ -67,6 +67,7 @@ Cine are deja cont cu parolă își leagă Facebook / Instagram din *My account 
 | `server/src/index.js` | API Express: reguli de joc, geofence, verificare AI, clasament, actualizări live (SSE) |
 | `server/src/auth.js` | Parole (scrypt), sesiuni cookie, protecție CSRF, limitarea încercărilor |
 | `server/src/routes/` | `auth.js` (conturi), `oauth.js` (login social), `profile.js`, `friends.js`, `admin.js` (consola), `portal.js` (parteneri) |
+| `server/src/photo.js` | Curățarea pozelor de dovadă: JPEG fără metadate (EXIF / GPS), maxim 2048 px |
 | `server/src/audit.js` | Jurnalul de acțiuni |
 | `server/src/db.js`, `migrate.js` | Conexiunea la PostgreSQL și aplicarea migrațiilor |
 | `server/db/migrations/` | Schema bazei de date, în fișiere `.sql` numerotate |
@@ -176,7 +177,7 @@ Cererile către `/api` și `/uploads` sunt trimise automat la serverul de pe por
 
 ### Cum schimbi schema
 
-Nu modifica migrațiile care au rulat deja. Creezi un fișier nou, de exemplu `server/db/migrations/005_badges.sql`:
+Nu modifica migrațiile care au rulat deja. Creezi un fișier nou, de exemplu `server/db/migrations/006_badges.sql`:
 
 ```sql
 ALTER TABLE users ADD COLUMN badge TEXT;

@@ -23,7 +23,7 @@ router.get("/me", async (req, res) => {
       `SELECT c.id, c.title, c.status, c.source, c.points, c.reward, c.created_at, e.name AS event_name, e.id AS event_id,
               (SELECT COUNT(*) FROM submissions s WHERE s.challenge_id = c.id AND s.status = 'approved') AS completions
        FROM challenges c JOIN events e ON e.id = c.event_id
-       WHERE c.creator_id = $1 ORDER BY c.created_at DESC LIMIT 50`, u.id),
+       WHERE c.creator_id = $1 AND c.status != 'removed' ORDER BY c.created_at DESC LIMIT 50`, u.id),
     get(
       `SELECT COUNT(*) AS quests,
               COALESCE(SUM((SELECT COUNT(*) FROM submissions s WHERE s.challenge_id = c.id AND s.status = 'approved')), 0) AS completions
