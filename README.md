@@ -46,6 +46,7 @@ Aplicație socială gamificată care transformă orice eveniment live (festivalu
 - **Nume unic:** un nume de utilizator = un singur cont, indiferent de litere mari sau mici. Regula e garantată de baza de date (index unic pe `lower(name)`).
 - **My account** (meniul din dreapta sus sau tab-ul *Me*): poză de profil, nume complet, telefon, oraș, descriere. Telefonul îl vede doar proprietarul; numele complet, orașul și descrierea le văd prietenii.
 - **Friends:** adaugi pe cineva după numele de utilizator, iar el acceptă sau refuză. Sugestiile pun întâi prietenii comuni, apoi oamenii de la aceleași evenimente.
+- **Pagina de profil:** apasă pe cineva în *Friends*, în clasamente, în echipă sau în fluxul de poze. Oricine e logat vede punctele, nivelul, prietenii comuni, festivalurile și pozele aprobate; numele complet, orașul și descrierea le văd doar prietenii, iar telefonul nimeni.
 - **Distribuire:** o provocare rezolvată are *Share to Instagram* (imagine story, prin meniul telefonului; pe desktop se descarcă) și *Share to Facebook* (pagina publică `/s/:id`, cu poza). Facebook poate citi pagina doar dacă aplicația e pe internet, nu pe `localhost`.
 
 ### Login cu Facebook și Instagram
@@ -108,7 +109,7 @@ Tehnic: [MapLibre](https://maplibre.org) + three.js. Străzile și clădirile vi
 |---|---|
 | `server/src/index.js` | API Express: reguli de joc, geofence, verificare AI, clasament, actualizări live (SSE) |
 | `server/src/auth.js` | Parole (scrypt), sesiuni cookie, protecție CSRF, limitarea încercărilor |
-| `server/src/routes/` | `auth.js` (conturi), `oauth.js` (login social), `profile.js`, `friends.js`, `crews.js` (echipe, clasamentul prietenilor), `locations.js` (prietenii pe hartă), `maps.js` (harta 3D), `claims.js` (predarea premiilor), `admin.js` (consola), `portal.js` (parteneri) |
+| `server/src/routes/` | `auth.js` (conturi), `oauth.js` (login social), `profile.js`, `friends.js`, `users.js` (pagina de profil), `crews.js` (echipe, clasamentul prietenilor), `locations.js` (prietenii pe hartă), `maps.js` (harta 3D), `claims.js` (predarea premiilor), `admin.js` (consola), `portal.js` (parteneri) |
 | `server/src/photo.js` | Curățarea pozelor de dovadă: JPEG fără metadate (EXIF / GPS), maxim 2048 px |
 | `server/src/audit.js` | Jurnalul de acțiuni |
 | `server/src/db.js`, `migrate.js` | Conexiunea la PostgreSQL și aplicarea migrațiilor |

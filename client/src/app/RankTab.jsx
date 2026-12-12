@@ -4,6 +4,7 @@ import { useAuth } from "../auth.jsx";
 import Avatar from "../ui/Avatar.jsx";
 import { CountUp, Empty, Segmented, Skeleton, stagger } from "../ui/bits.jsx";
 import CrewsPanel from "./CrewsPanel.jsx";
+import { ProfileLink } from "./profile-link.jsx";
 
 /**
  * Tab-ul „Rank”: clasamentul tuturor (podium + listă), al prietenilor sau al echipelor,
@@ -44,7 +45,7 @@ export default function RankTab({ ev, invites = 0, onView, onPickMeet, onCrewCha
           <figure key={i} style={stagger(i)}>
             <img src={f.image} alt={`${f.user}: ${f.challenge}`} loading="lazy" />
             <figcaption>
-              <b>{f.user}</b> · {f.challenge} <span>+{f.points}</span>
+              <ProfileLink user={{ id: f.user_id, name: f.user }}><b>{f.user}</b></ProfileLink> · {f.challenge} <span>+{f.points}</span>
             </figcaption>
           </figure>
         ))}
@@ -67,8 +68,7 @@ function EveryoneBoard({ ev, user }) {
           {podium.map((p, i) => p && (
             <div key={p.id} className={`podium-step p${[2, 1, 3][i]} ${p.id === user.id ? "me" : ""}`}>
               {i === 1 && <div className="crown">👑</div>}
-              <Avatar user={p} />
-              <b className="ellipsis">{p.name}</b>
+              <ProfileLink user={p} className="column"><Avatar user={p} /><b className="ellipsis">{p.name}</b></ProfileLink>
               <small><CountUp value={p.points} /> pts</small>
               <div className="step"><span>{[2, 1, 3][i]}</span></div>
             </div>
@@ -80,7 +80,7 @@ function EveryoneBoard({ ev, user }) {
         {board.slice(3).map((p, i) => (
           <li key={p.id} style={{ ...stagger(i), "--w": `${(p.points * 100) / top}%` }} className={p.id === user.id ? "me" : ""}>
             <span className="lb-rank">{i + 4}</span>
-            <span className="lb-name">{p.name}</span>
+            <ProfileLink user={p} className="lb-name">{p.name}</ProfileLink>
             <span className="muted small">{p.quests} quests</span>
             <b>{p.points}</b>
           </li>
@@ -120,8 +120,7 @@ function FriendsBoard({ ev, user, onView }) {
         {board.map((p, i) => (
           <li key={p.id} style={{ ...stagger(i), "--w": `${(p.points * 100) / top}%` }} className={p.id === user.id ? "me" : ""}>
             <span className="lb-rank">{i + 1}</span>
-            <Avatar user={p} className="sm" />
-            <span className="lb-name">{p.name}{p.id === user.id && <span className="muted"> (you)</span>}</span>
+            <ProfileLink user={p} className="lb-name"><Avatar user={p} className="sm" /><span className="ellipsis">{p.name}{p.id === user.id && <span className="muted"> (you)</span>}</span></ProfileLink>
             <span className="muted small">{p.quests} quests</span>
             <b>{p.points}</b>
           </li>

@@ -9,7 +9,7 @@ import { SocialButtons } from "../ui/SocialButtons.jsx";
 import { useToast } from "../ui/Toasts.jsx";
 
 /** „My account”: poza, datele personale, conturile conectate și parola. */
-export default function AccountPage({ providers, onBack }) {
+export default function AccountPage({ providers, onBack, onViewProfile }) {
   const { user, setUser, logout } = useAuth();
   const toast = useToast();
   const [form, setForm] = useState(null);
@@ -82,6 +82,7 @@ export default function AccountPage({ providers, onBack }) {
         <Avatar user={user} className="huge" />
         <div className="stack tight grow">
           <h2>{user.name}</h2>
+          <button className="link small" onClick={onViewProfile}>See my profile page</button>
           <div className="row wrap">
             <Button type="button" className="small cyan" busy={busy === "photo"} onClick={() => fileInput.current.click()}>
               {user.avatar_url ? "Change photo" : "Add a photo"}
