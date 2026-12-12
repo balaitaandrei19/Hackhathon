@@ -449,3 +449,11 @@ button.chip:active { transform: scale(.95); }
 .profile-event { width: 100%; color: inherit; text-align: left; transition: border-color .2s; }
 .profile-event:hover { border-color: var(--line2); }
 .profile-event small { display: block; }
+
+/* premiul câștigat e un buton către codul QR */
+button.reward-ticket { width: 100%; color: inherit; font: inherit; text-align: left; transition: transform .2s var(--spring); }
+button.reward-ticket:hover { transform: translateY(-2px); }
+.reward-btn { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; text-align: left; border-color: #ffd23faa; box-shadow: 0 0 24px #ffd23f33; transition: transform .2s var(--spring); }
+.reward-btn:hover { transform: translateY(-2px); }
+.reward-btn small { display: block; margin-top: 2px; color: var(--text); font-weight: 500; }
+.qr-ico { font-size: 30px; line-height: 1; }

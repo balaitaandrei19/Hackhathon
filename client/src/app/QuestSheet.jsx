@@ -35,6 +35,7 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
   const submissionId = result?.status === "approved" ? result.id : quest.my_submission_id;
   const won = result?.status === "approved" ? !!result.reward : quest.my_reward_won;
   const soldOut = quest.rewards_left === 0;
+  const canShowQr = completed && won && quest.reward_claimable;
   const waiting = quest.my_status === "pending_review" && !result;
   const isMine = quest.creator_id === user.id;
   // Cât de aproape ești, ca procent (pentru inelul de distanță).
@@ -99,7 +100,8 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
       <h2 className="quest-title">{quest.title}</h2>
       <p className="quest-desc">{quest.description}</p>
       <div className="proof"><b>📸 Proof:</b> {quest.proof}</div>
-      {quest.reward && (
+      {canShowQr && !result && <RewardButton reward={quest.reward} onClick={() => setShowQr(true)} />}
+      {quest.reward && !(canShowQr && !result) && (
         <div className={`reward ${soldOut && !won ? "gone" : ""}`}>
           🎁 Reward: {quest.reward}
           {quest.reward_claimable && !completed && !soldOut && <small> · claim with a QR code</small>}
@@ -165,7 +167,9 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
           </div>
           <div>{result.reason}</div>
           {result.detected?.length > 0 && <div className="detected">{result.detected.map((d) => <span key={d}>{d}</span>)}</div>}
-          {result.reward && <div className="reward">🎁 Unlocked: {result.reward} (in your profile)</div>}
+          {result.reward && (canShowQr
+            ? <RewardButton reward={result.reward} onClick={() => setShowQr(true)} />
+            : <div className="reward">🎁 Unlocked: {result.reward} (in your profile)</div>)}
           {result.status === "rejected" && (
             <button className="btn ghost small" onClick={() => fileInput.current?.click()}>Try another photo</button>
           )}
@@ -174,10 +178,7 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
       {completed && !result && <div className="verdict approved"><div className="verdict-head">✅ You completed this quest</div></div>}
       <ErrorText>{error}</ErrorText>
 
-      {completed && won && quest.reward_claimable && submissionId && (
-        <button className="btn primary block" onClick={() => setShowQr(true)}>🎁 Show my reward QR</button>
-      )}
-      {showQr && <RewardQr submissionId={submissionId} onClose={() => setShowQr(false)} />}
+      {showQr && submissionId && <RewardQr submissionId={submissionId} onClose={() => setShowQr(false)} />}
 
       {completed && (
         <ShareButtons
@@ -201,5 +202,15 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
         </button>
       )}
     </Sheet>
+  );
+}
+
+/** Premiul câștigat: o atingere deschide codul QR cu care îl ridici. */
+function RewardButton({ reward, onClick }) {
+  return (
+    <button type="button" className="reward reward-btn" onClick={onClick}>
+      <span className="grow">🎁 You won: {reward}<small>Tap to show your QR code</small></span>
+      <span className="qr-ico" aria-hidden="true">▦</span>
+    </button>
   );
 }

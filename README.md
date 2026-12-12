@@ -64,7 +64,7 @@ Cine are deja cont cu parolă își leagă Facebook / Instagram din *My account 
 ## Premii cu cod QR
 
 1. Organizatorul, sponsorul sau adminul creează o provocare, scrie un premiu la *Reward* și lasă bifat *Claim with a QR code*. Adminul face asta din `/admin` → *Festivals* → *＋ quest*.
-2. Fanul rezolvă provocarea. După aprobarea pozei vede butonul *Show my reward QR*, în provocare și în tab-ul *Me → Rewards wallet*.
+2. Fanul rezolvă provocarea. După aprobarea pozei apasă pe premiu, în provocare sau în tab-ul *Me → Rewards wallet*, și apare codul QR.
 3. Echipa scanează QR-ul cu camera telefonului sau cu *Scan QR* din portal / consolă (ori scrie codul), se loghează dacă e nevoie și apasă *Mark as handed out*.
 
 **Stoc:** la *How many rewards* se poate pune un număr limitat de premii. Premiul se dă la aprobarea pozei, în ordinea aprobării; când stocul s-a terminat, provocarea dă doar puncte. O poză care așteaptă adminul nu rezervă un premiu.
@@ -224,7 +224,7 @@ Cererile către `/api` și `/uploads` sunt trimise automat la serverul de pe por
 
 ### Cum schimbi schema
 
-Nu modifica migrațiile care au rulat deja. Creezi un fișier nou, de exemplu `server/db/migrations/009_badges.sql`:
+Nu modifica migrațiile care au rulat deja. Creezi un fișier nou, de exemplu `server/db/migrations/010_badges.sql`:
 
 ```sql
 ALTER TABLE users ADD COLUMN badge TEXT;
