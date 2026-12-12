@@ -1,8 +1,10 @@
 // Helperi folosiți de mai multe rute (aplicația principală, portalul organizatorilor, adminul).
 import { all, get } from "./db.js";
 import { broadcast } from "./live.js";
+import { httpError } from "./errors.js";
+import { parseTime } from "./windows.js";
 
-export const httpError = (status, message, extra = {}) => Object.assign(new Error(message), { status, extra });
+export { httpError };
 
 /** Id numeric din URL; altfel 404 (Postgres ar da eroare pe un id ca „abc”). */
 export function intId(value, notFound = "Not found") {
@@ -112,6 +114,8 @@ export function parseEventBody(b) {
   if (!name) throw httpError(400, "Festival name is required");
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180)
     throw httpError(400, "Pick the festival location on the map");
+  const starts = parseTime(b.starts_at, "start date"), ends = parseTime(b.ends_at, "end date");
+  if (starts && ends && ends <= starts) throw httpError(400, "The festival has to end after it starts");
   const kinds = ["festival", "concert", "convention", "city"];
   return {
     name,
@@ -119,8 +123,8 @@ export function parseEventBody(b) {
     description: String(b.description || "").slice(0, 600),
     venue: String(b.venue || "").slice(0, 120),
     lat, lng,
-    starts_at: b.starts_at || null,
-    ends_at: b.ends_at || null,
+    starts_at: starts,
+    ends_at: ends,
     emoji: String(b.emoji || "🎪").slice(0, 8),
   };
 }

@@ -12,6 +12,8 @@
     "db:down": "docker compose down",
     "db:migrate": "npm --prefix server run db:migrate",
     "db:reset": "npm --prefix server run db:reset",
+    "demo:lineup": "npm --prefix server run demo:lineup",
+    "demo:flash": "npm --prefix server run demo:flash --",
     "db:demo-3d": "npm --prefix server run db:demo-3d",
     "db:import-sqlite": "npm --prefix server run db:import-sqlite --",
     "db:psql": "docker compose exec db psql -U questmap -d questmap",

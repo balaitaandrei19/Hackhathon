@@ -46,7 +46,7 @@ export async function addNibiru({ get, run }) {
   if (await get("SELECT 1 FROM events WHERE name = 'Nibiru'")) return null;
   const id = (await run(
     `INSERT INTO events (name, kind, description, venue, lat, lng, starts_at, ends_at, emoji, status)
-     VALUES ('Nibiru', 'festival', $1, 'Nibiru, Costinești', $2, $3, '2027-06-24T17:00:00', '2027-09-05T23:59:00', '🪐', 'approved') RETURNING id`,
+     VALUES ('Nibiru', 'festival', $1, 'Nibiru, Costinești', $2, $3, '2027-06-24T17:00:00+03:00', '2027-09-05T23:59:00+03:00', '🪐', 'approved') RETURNING id`,
     "Unofficial demo of a 3D festival map: the Nibiru seaside complex in Costinești, with its arena, Planet Museum, Ferris wheel and food street.",
     CENTER.lat, CENTER.lng
   )).rows[0].id;

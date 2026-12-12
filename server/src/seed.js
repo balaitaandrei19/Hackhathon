@@ -7,6 +7,7 @@ import { refreshHype } from "./hype.js";
 import { audit } from "./audit.js";
 import { hashPassword } from "./auth.js";
 import { addDanubeMap, addNibiru } from "./demo-3d.js";
+import { applyDemoLineup } from "./demo-lineup.js";
 
 /** Parola tuturor conturilor demo (vezi README → „Conturi demo”). */
 export const DEMO_PASSWORD = "questmap";
@@ -19,11 +20,12 @@ const SEED_PHOTO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300
 <g fill="#1a1030"><circle cx="60" cy="222" r="9"/><circle cx="118" cy="218" r="10"/><circle cx="262" cy="216" r="9"/><circle cx="330" cy="222" r="10"/></g>
 </svg>`;
 
-const today = new Date().toISOString().slice(0, 10);
+/** Ora locală a serverului, peste `dayOffset` zile. */
 const at = (hhmm, dayOffset = 0) => {
-  const d = new Date(today + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + dayOffset);
-  return `${d.toISOString().slice(0, 10)}T${hhmm}:00`;
+  const [h, m] = hhmm.split(":").map(Number), d = new Date();
+  d.setDate(d.getDate() + dayOffset);
+  d.setHours(h, m, 0, 0);
+  return d;
 };
 
 export async function seedIfEmpty() {
@@ -75,24 +77,21 @@ export async function seedIfEmpty() {
     // --- Event 1: music festival in a park --------------------------------
     const ev = await event(
       "Danube Pulse Festival", "festival",
-      "Three stages of electronic, indie and hip-hop by the lake. Quests, merch drops and sunrise sets.",
+      "Three stages by the lake. Quests, merch drops and sunrise sets.",
       "Lakeside Park, Bucharest", 44.4705, 26.0815, at("14:00"), at("04:00", 3), "🎧"
     );
-    const s1 = await subEvent(ev, "Neon Lagoon", "artist", "Main Stage", 44.4718, 26.0798, at("21:00"), at("22:30"));
-    const s2 = await subEvent(ev, "The Paper Kites Club", "artist", "Forest Stage", 44.4693, 26.0841, at("19:00"), at("20:15"));
-    const s3 = await subEvent(ev, "MC Vortex", "artist", "Main Stage", 44.4718, 26.0798, at("23:00"), at("00:30", 1));
-    const s4 = await subEvent(ev, "Sunrise Session: Lumen", "artist", "Lake Deck", 44.4689, 26.0789, at("04:30", 1), at("06:30", 1));
-    const s5 = await subEvent(ev, "Street Food Alley", "food", "North Gate", 44.4727, 26.0832, at("14:00"), at("03:00", 1));
+    // Artiștii și orele vin din demo-lineup.js, după provocări; aici doar zona de mâncare, care nu e un set.
+    const s5 = await subEvent(ev, "Street Food Alley", "food", "North Gate", 44.4727, 26.0832, null, null);
 
-    await challenge(ev, s1, org, "official", null, "Lights Up for Neon Lagoon", "Join the phone-light ocean during the Neon Lagoon set.",
-      "A crowd at night holding up phone flashlights toward a stage", 44.4718, 26.0798, 200, 120, "Fast-lane entry for Day 2", "NeonLagoonLights");
+    await challenge(ev, null, org, "official", null, "Light Up the Main Stage", "Join the phone-light ocean in front of the Main Stage.",
+      "A crowd at night holding up phone flashlights toward a stage", 44.4718, 26.0798, 200, 120, "Fast-lane entry for Day 2", "MainStageLights");
     await challenge(ev, null, org, "official", null, "Find the Giant Pulse Heart", "Locate the 4-metre neon heart sculpture and strike a pose.",
       "A person posing next to a large glowing heart-shaped sculpture", 44.4709, 26.0822, 120, 80, null, "PulseHeart");
-    await challenge(ev, s4, org, "official", null, "Sunrise Survivor", "Still standing for the sunrise session? Prove it.",
+    await challenge(ev, null, org, "official", null, "Sunrise Survivor", "Still standing at sunrise? Prove it.",
       "A sunrise or early-morning sky over water with people visible", 44.4689, 26.0789, 200, 150, "Limited 'Sunrise Survivor' enamel pin", "SunriseSurvivor");
     await challenge(ev, s5, sponsor, "sponsor", "FizzUp Energy", "FizzUp Toast", "Grab a FizzUp at the sponsor bar and toast with your crew.",
       "Two or more people clinking cans or drinks together", 44.4727, 26.0832, 150, 60, "Free FizzUp can at the bar", "FizzUpToast");
-    await challenge(ev, s2, fans[0], "community", null, "Forest Stage Fairy Lights", "Get a dreamy shot under the fairy lights at the Forest Stage.",
+    await challenge(ev, null, fans[0], "community", null, "Forest Stage Fairy Lights", "Get a dreamy shot under the fairy lights at the Forest Stage.",
       "String lights or fairy lights among trees", 44.4693, 26.0841, 150, 30, null, "ForestLights");
 
     // A few approved submissions so the leaderboard isn't empty
@@ -147,11 +146,8 @@ export async function seedIfEmpty() {
     await rate(fans[0], null, 5, "Best lineup this year, the lake at night is unreal");
     await rate(fans[1], null, 4, "Great vibes but the toilet lines are long");
     await rate(fans[2], null, 5, "Quests made me explore the whole park!");
-    await rate(fans[3], s1, 5, "Neon Lagoon's light show was insane, crowd was jumping");
-    await rate(fans[4], s1, 5, "Goosebumps during the last track");
-    await rate(fans[5], s1, 4, "Sound a bit quiet at the back but amazing visuals");
-    await rate(fans[0], s2, 4, "Cozy and intimate, perfect sunset set");
-    await rate(fans[1], s3, 3, "Started late and bass was muddy");
+    await rate(fans[3], null, 5, "The lights over the lake are insane");
+    // Fără recenzii demo la seturi: artiștii sunt reali, iar părerile ar fi inventate.
     await rate(fans[4], s5, 4, "Langoși were elite, queues ok");
 
     // --- Event 2: comic & gaming convention --------------------------------
@@ -215,11 +211,17 @@ export async function seedIfEmpty() {
     );
     await audit({ actor: ai, action: "submission.ai_flagged", targetType: "submission", targetId: pendingSub, eventId: ev, details: { user: "ana.beats", challenge: "Sunrise Survivor", confidence: 0.55, mock: true } }, fakeRun);
 
+    // Programul demo (seturi, ore relative la acum, provocări „during a set”) și câteva stele.
+    const sets = await applyDemoLineup({ get, run }, ev);
+    for (const [fan, artists] of [[0, ["INNA", "The Motans"]], [1, ["INNA", "Carla's Dreams"]], [4, ["The Motans"]], [5, ["Sickotoy", "INNA"]]]) {
+      for (const a of artists) await run("INSERT INTO saved_sets (user_id, sub_event_id) VALUES ($1, $2)", fans[fan], sets[a]);
+    }
+
     // Hărțile 3D: Danube Pulse și al patrulea festival, Nibiru.
     await addDanubeMap({ get, run });
     await addNibiru({ get, run });
 
-    return [[ev, null], [ev, s1], [ev, s2], [ev, s3], [ev, s4], [ev, s5], [ev2, null], [ev2, p1]];
+    return [[ev, null], [ev, s5], [ev2, null], [ev2, p1]];
   });
 
   for (const target of targets) await refreshHype(...target);

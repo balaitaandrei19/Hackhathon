@@ -27,6 +27,9 @@ src/
     Home.jsx              salut, nivel, carduri de evenimente (înclinare 3D, LIVE)
     EventView.jsx         antet cu puncte animate, tab-uri cu tranziții, flux live, butonul ＋
     EventMap.jsx          harta: pini care pulsează, scene, poziția ta
+    LineupTab.jsx         programul pe zile și scene, stele, colegii de echipă
+    FlashBanner.jsx       bannerul și toast-ul flash quests, Countdown, eticheta de timp a unei provocări
+    pins.js               HTML-ul pinilor, comun hărții 2D și 3D
     QuestList.jsx  QuestSheet.jsx  CreateQuestSheet.jsx  HypeTab.jsx  RankTab.jsx  ProfileTab.jsx
   partners/               portalul partenerilor (login, cerere de cont, festivaluri, statistici)
   admin/                  consola (Overview, Queue, Festivals, People, ActivityLog)
@@ -38,10 +41,12 @@ src/
     Toasts.jsx            notificări cu bară de progres
     HypeMeter.jsx         inelul de hype animat
     MapPicker.jsx         hartă pentru ales locul unui festival + previzualizare
+    WindowPicker.jsx      „When is it open?”: oricând / în timpul unui set / interval / flash
     FestivalForm.jsx      formularul de festival (organizatori și admin)
     ChangePassword.jsx    schimbarea parolei (și ecranul obligatoriu după o parolă generată)
-  hooks/                  useGeo (GPS + teleportare demo), useLiveEvents (Server-Sent Events)
-  lib/                    format (distanțe, ore), share (imaginea story), confetti
+  hooks/                  useGeo (GPS + teleportare demo), useLiveEvents (Server-Sent Events, cu verificare periodică),
+                          useNow / useBoundary (timp), useReminders (toast înainte de un set salvat)
+  lib/                    format (distanțe, ore), time (ceasul serverului, ferestre de timp), share (imaginea story), confetti
   styles/                 base.css (design system + animații), app.css, console.css
 ```
 

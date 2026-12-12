@@ -12,7 +12,7 @@ import { subscribe, broadcast } from "./live.js";
 import { seedIfEmpty } from "./seed.js";
 import { audit, AI_ACTOR, SYSTEM_ACTOR } from "./audit.js";
 import {
-  httpError, intId, currentUser, isStaff, haversine, userPoints, leaderboard,
+  httpError, intId, currentUser, haversine, userPoints, leaderboard,
   CHALLENGE_COLUMNS, challengeWithStats, parseEventBody, visibleEvent, canPublish, partnerById, winsReward, broadcastStock,
 } from "./lib.js";
 import { ADMIN_USER, adminLoginEnabled, usingDefaultPassword, ensureAdminAccount } from "./admin-auth.js";
@@ -24,6 +24,10 @@ import userRoutes from "./routes/users.js";
 import claimRoutes from "./routes/claims.js";
 import mapRoutes from "./routes/maps.js";
 import { liveMap } from "./map3d.js";
+import lineupRoutes from "./routes/lineup.js";
+import { announceFlashQuests, startFlashScheduler } from "./flash.js";
+import { dueReminders } from "./reminders.js";
+import { assertOpen, LISTED, parseWindow } from "./windows.js";
 import crewRoutes from "./routes/crews.js";
 import locationRoutes, { startLocationCleanup } from "./routes/locations.js";
 import profileRoutes, { privateProfile } from "./routes/profile.js";
@@ -69,6 +73,13 @@ app.get("/api/me", async (req, res) => {
   const social = await all("SELECT provider, display_name FROM social_accounts WHERE user_id = $1", u.id);
   res.json({ ...publicUser(u), profile: privateProfile(u), social, points: await userPoints(u.id), completed, rewards });
 });
+/** Ce trebuie anunțat în următoarea jumătate de oră (și ce s-a ratat recent, dacă setul încă n-a început). */
+app.get("/api/me/reminders", async (req, res) => {
+  const u = await currentUser(req);
+  const now = new Date();
+  const reminders = await dueReminders({ userId: u.id, from: new Date(now - 15 * 60_000), until: new Date(+now + 30 * 60_000), now });
+  res.json({ server_now: now.toISOString(), reminders });
+});
 app.use("/api/me", profileRoutes);
 app.use("/api/friends", friendRoutes);
 app.use("/api/users", userRoutes);
@@ -89,7 +100,7 @@ app.get("/api/health", async (_req, res) => {
 // ---- events ----------------------------------------------------------------
 app.get("/api/events", async (_req, res) => {
   const events = await all(
-    `SELECT e.*, (SELECT COUNT(*) FROM challenges c WHERE c.event_id = e.id AND c.status = 'approved') AS challenge_count
+    `SELECT e.*, (SELECT COUNT(*) FROM challenges c WHERE c.event_id = e.id AND c.status = 'approved' AND ${LISTED}) AS challenge_count
      FROM events e WHERE e.status = 'approved' ORDER BY e.starts_at NULLS FIRST, e.id`
   );
   res.json(await Promise.all(events.map(async (e) => ({ ...e, hype: await hypeRow(targetKey(e.id)) }))));
@@ -101,7 +112,7 @@ app.get("/api/events/:id", async (req, res) => {
   const [subEvents, challenges, ratings, hype, board, myPoints, map3d] = await Promise.all([
     all("SELECT * FROM sub_events WHERE event_id = $1 ORDER BY starts_at NULLS FIRST, id", e.id),
     all(
-      `SELECT ${CHALLENGE_COLUMNS} FROM challenges c WHERE c.event_id = $1 AND c.status = 'approved'
+      `SELECT ${CHALLENGE_COLUMNS} FROM challenges c WHERE c.event_id = $1 AND c.status = 'approved' AND ${LISTED}
        ORDER BY c.source != 'official', c.source != 'sponsor', c.created_at DESC`,
       e.id, user?.id ?? null
     ),
@@ -115,6 +126,7 @@ app.get("/api/events/:id", async (req, res) => {
   ]);
   res.json({
     ...e,
+    server_now: new Date().toISOString(), // ceasul telefonului poate fi greșit: numărătorile inverse se raportează la server
     has_map3d: !!map3d, // scena se cere separat: GET /api/events/:id/map3d
     sub_events: subEvents,
     challenges,
@@ -136,22 +148,6 @@ app.post("/api/events", async (req, res) => {
     f.name, f.kind, f.description, f.venue, f.lat, f.lng, f.starts_at, f.ends_at, f.emoji, u.id
   );
   await audit({ actor: u, action: "event.requested", targetType: "event", targetId: rows[0].id, eventId: rows[0].id, details: { name: f.name } });
-  res.json(rows[0]);
-});
-
-app.post("/api/events/:id/sub-events", async (req, res) => {
-  const u = await currentUser(req, { allowAdmin: true });
-  const e = await get("SELECT * FROM events WHERE id = $1", intId(req.params.id, "Event not found"));
-  if (!e) throw httpError(404, "Event not found");
-  if (u.role !== "admin" && (!isStaff(u) || e.organizer_id !== u.id)) throw httpError(403, "Only the festival's organizer can add sub-events");
-  const { name, kind = "artist", location_name = "", lat = null, lng = null, starts_at = null, ends_at = null } = req.body;
-  if (!name) throw httpError(400, "name required");
-  const { rows } = await run(
-    `INSERT INTO sub_events (event_id, name, kind, location_name, lat, lng, starts_at, ends_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-    e.id, String(name).slice(0, 80), kind, location_name, lat, lng, starts_at || null, ends_at || null
-  );
-  await audit({ actor: u, action: "subevent.created", targetType: "event", targetId: e.id, eventId: e.id, details: { name: rows[0].name } });
   res.json(rows[0]);
 });
 
@@ -187,10 +183,14 @@ app.post("/api/events/:id/challenges", async (req, res) => {
   }
 
   // Un sub-eveniment trimis de client trebuie să aparțină acestui eveniment.
-  let subEventId = b.sub_event_id ? Number(b.sub_event_id) : null;
-  if (subEventId && !(await get("SELECT 1 FROM sub_events WHERE id = $1 AND event_id = $2", subEventId, e.id))) {
-    subEventId = null;
-  }
+  const set = b.sub_event_id ? await get("SELECT * FROM sub_events WHERE id = $1 AND event_id = $2", Number(b.sub_event_id), e.id) : null;
+
+  // Fereastra de timp o aleg doar partenerii și adminul.
+  const window = official ? parseWindow(b.window, set) : { kind: "none", from: null, until: null };
+  if (window.kind === "flash" && (await get(
+    `SELECT 1 FROM challenges WHERE event_id = $1 AND creator_id = $2 AND window_kind = 'flash' AND status = 'approved'
+       AND active_from < $4 AND active_until > $3`, e.id, author.id, window.from, window.until
+  ))) throw httpError(409, "You already have a flash quest at that time. One at a time keeps it special");
 
   // Provocările organizatorilor și sponsorilor (conturi aprobate de admin) se publică direct.
   // Cele ale participanților pornesc ascunse și trec întâi prin moderarea AI.
@@ -202,18 +202,18 @@ app.post("/api/events/:id/challenges", async (req, res) => {
   }
   const initialStatus = source === "community" ? "pending_review" : "approved";
   const { rows } = await run(
-    `INSERT INTO challenges (event_id, sub_event_id, creator_id, source, sponsor_name, title, description, proof, lat, lng, radius_m, points, reward, hashtag, status, reward_claimable, reward_stock)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING *`,
-    e.id, subEventId, author.id, source,
+    `INSERT INTO challenges (event_id, sub_event_id, creator_id, source, sponsor_name, title, description, proof, lat, lng, radius_m, points, reward, hashtag, status, reward_claimable, reward_stock, window_kind, active_from, active_until)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING *`,
+    e.id, set?.id ?? null, author.id, source,
     source === "sponsor" ? b.sponsor_name || author.org_name || author.name : b.sponsor_name || null,
     String(b.title).slice(0, 80), String(b.description).slice(0, 400), String(b.proof).slice(0, 300),
     b.lat, b.lng, Math.max(30, Math.min(2000, Number(b.radius_m) || 150)), points,
     reward,
     String(b.hashtag || "").replace(/[^\w]/g, "").slice(0, 40) || null,
-    initialStatus, !!reward && b.reward_claimable === true, stock
+    initialStatus, !!reward && b.reward_claimable === true, stock, window.kind, window.from, window.until
   );
   const created = rows[0];
-  await audit({ actor: u, action: "challenge.created", targetType: "challenge", targetId: created.id, eventId: e.id, details: { title: created.title, source, ...(author !== u && { for: author.name }) } });
+  await audit({ actor: u, action: "challenge.created", targetType: "challenge", targetId: created.id, eventId: e.id, details: { title: created.title, source, ...(window.kind !== "none" && { window: window.kind }), ...(author !== u && { for: author.name }) } });
 
   if (source === "community") {
     const verdict = await moderate(created, e);
@@ -229,7 +229,9 @@ app.post("/api/events/:id/challenges", async (req, res) => {
     }
   }
   const c = await challengeWithStats(created.id, u.id);
-  broadcast(e.id, "challenge", c);
+  // O flash quest se anunță când devine activă (poate fi programată); până atunci fanii nu află de ea.
+  if (window.kind === "flash") await announceFlashQuests();
+  else broadcast(e.id, "challenge", c);
   res.json(c);
 });
 
@@ -277,11 +279,16 @@ app.post("/api/events/:id/generate-quests", async (req, res) => {
   const limitKey = `ideas:${u.id}`;
   rateLimit.check(limitKey, canPublish(u) ? IDEAS_LIMIT.staff : IDEAS_LIMIT.fan);
   rateLimit.fail(limitKey); // numărăm fiecare cerere, nu doar eșecurile: fiecare costă un apel AI
-  const subEvents = await all("SELECT * FROM sub_events WHERE event_id = $1", e.id);
+  // Ideile privesc ce urmează: seturile terminate nu mai au rost. `sub_event_id` = idei pentru un set anume.
+  const upcoming = await all(
+    "SELECT * FROM sub_events WHERE event_id = $1 AND (ends_at IS NULL OR ends_at > now()) ORDER BY starts_at NULLS LAST, id", e.id
+  );
+  const focus = upcoming.find((s) => s.id === Number(req.body.sub_event_id)) ?? null;
+  const subEvents = focus ? [focus] : upcoming;
   const existing = await all("SELECT title FROM challenges WHERE event_id = $1 AND status != 'removed'", e.id);
   const count = Math.max(1, Math.min(6, Number(req.body.count) || 4));
   const quests = await generateQuests({
-    event: e, subEvents, existing, theme: String(req.body.theme || "").slice(0, 300), count,
+    event: e, subEvents, focus, existing, theme: String(req.body.theme || "").slice(0, 300), count,
     audience: canPublish(u) ? `the ${u.role} (${u.org_name || u.name})` : "an attendee making a quest for friends",
   }).catch((err) => {
     console.error("quest ideas failed:", err.message);
@@ -295,6 +302,7 @@ app.post("/api/events/:id/generate-quests", async (req, res) => {
     return {
       ...q,
       sub_event_id: s ? s.id : null,
+      during_set: canPublish(u) && !!q.during_set && !!s?.starts_at && !!s?.ends_at,
       lat: s?.lat ?? e.lat + 0.0012 * Math.sin(ang),
       lng: s?.lng ?? e.lng + 0.0016 * Math.cos(ang),
       points: canPublish(u) ? q.points : Math.min(60, q.points),
@@ -303,7 +311,10 @@ app.post("/api/events/:id/generate-quests", async (req, res) => {
 });
 
 // ---- submissions (geo + AI visual verification) ------------------------------
-app.post("/api/challenges/:id/submit", upload.single("photo"), async (req, res) => {
+/** Momentul în care a ajuns cererea: o poză mare, pe semnal slab, nu pierde fereastra cât se încarcă. */
+const stampArrival = (req, _res, next) => { req.arrivedAt = new Date(); next(); };
+
+app.post("/api/challenges/:id/submit", stampArrival, upload.single("photo"), async (req, res) => {
   const u = await currentUser(req);
   const c = await get(
     `SELECT c.* FROM challenges c JOIN events e ON e.id = c.event_id
@@ -317,6 +328,7 @@ app.post("/api/challenges/:id/submit", upload.single("photo"), async (req, res) 
   );
   if (previous?.status === "approved") throw httpError(409, "You already completed this quest");
   if (previous) throw httpError(409, "⏳ Your photo for this quest is waiting for an admin — hang tight!");
+  assertOpen(c, req.arrivedAt);
   if (c.creator_id === u.id && c.source === "community") throw httpError(403, "You can't complete your own quest");
 
   const lat = Number(req.body.lat), lng = Number(req.body.lng);
@@ -451,6 +463,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/portal", portalRoutes);
 // Echipe, clasamentul prietenilor și prietenii pe hartă (vezi routes/crews.js și routes/locations.js).
 app.use("/api/events/:id/map3d", mapRoutes);
+app.use("/api/events/:id", lineupRoutes);
 app.use("/api/events/:id", crewRoutes, locationRoutes);
 app.use("/api", (_req, _res, next) => next(httpError(404, "Not found")));
 
@@ -491,6 +504,7 @@ try {
   await seedIfEmpty();
   startSessionCleanup();
   startLocationCleanup();
+  startFlashScheduler();
 } catch (err) {
   console.error(`\n❌ ${err.message}\n`);
   await pool.end().catch(() => {});

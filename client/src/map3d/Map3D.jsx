@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api.js";
-import { draftHtml, friendHtml, meetHtml, questHtml, stageHtml, YOU_HTML } from "../app/pins.js";
+import { draftHtml, friendHtml, meetHtml, pinState, questHtml, stageHtml, YOU_HTML } from "../app/pins.js";
 import { SOURCES } from "../constants.js";
 import { distanceMeters } from "../lib/format.js";
 import { createMap3D } from "./engine.js";
@@ -36,7 +36,7 @@ function useMap3D(center, scene, onClick, onFail) {
 }
 
 /** Harta 3D a evenimentului. Primește exact aceleași date ca harta 2D (EventMap). */
-export default function Map3D({ ev, location, selectedId, onSelect, pickMode, onPick, draft, social, meetDraft, onFail }) {
+export default function Map3D({ ev, now, location, selectedId, onSelect, pickMode, onPick, draft, social, meetDraft, onFail }) {
   const [scene, setScene] = useState(null);
   useEffect(() => {
     let alive = true;
@@ -59,7 +59,7 @@ export default function Map3D({ ev, location, selectedId, onSelect, pickMode, on
       ...stages.map((s) => ({ ...LABEL, key: `st${s.id}`, lat: s.lat, lng: s.lng, html: stageHtml(s.location_name || s.name) })),
       ...ev.challenges.map((c) => ({
         key: `q${c.id}`, lat: c.lat, lng: c.lng, size: [36, 44], anchor: [18, 42], z: c.id === selectedId ? 5 : 2,
-        html: questHtml(SOURCES[c.source].color, SOURCES[c.source].icon, { done: c.my_status === "approved", selected: c.id === selectedId }),
+        html: questHtml(SOURCES[c.source].color, SOURCES[c.source].icon, pinState(c, now, selectedId)),
         onClick: pickMode ? null : () => onSelect(c.id),
       })),
       ...(draft?.lat ? [{ key: "draft", lat: draft.lat, lng: draft.lng, size: [36, 44], anchor: [18, 42], z: 6, html: draftHtml }] : []),

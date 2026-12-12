@@ -7,6 +7,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { clockOrDay } from "./windows.js";
 import { geminiEnabled, geminiJSON } from "./gemini.js";
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-5";
@@ -115,16 +116,17 @@ const questSchema = strictObject({
       proof: { type: "string", description: "What the submitted photo must show, checkable by a vision model" },
       sub_event_id: { type: ["integer", "null"], description: "Id of the related sub-event, or null" },
       anchor: { type: "string", description: "Name of the sub-event or landmark the quest is placed at" },
+      during_set: { type: "boolean", description: "True if it only makes sense while that sub-event is on stage" },
       points: { type: "integer" },
       hashtag: { type: "string", description: "Short social hashtag without #" },
     }),
   },
 });
 
-export async function generateQuests({ event, subEvents, existing, theme, count = 4, audience }) {
-  if (!aiEnabled) return mockQuests({ event, subEvents, theme, count });
+export async function generateQuests({ event, subEvents, focus = null, existing, theme, count = 4, audience }) {
+  if (!aiEnabled) return mockQuests({ event, subEvents, focus, theme, count });
   const lineup = subEvents
-    .map((s) => `- id ${s.id}: ${s.name} (${s.kind}${s.location_name ? ", " + s.location_name : ""}${s.starts_at ? ", " + s.starts_at : ""})`)
+    .map((s) => `- id ${s.id}: ${s.name} (${s.kind}${s.location_name ? ", " + s.location_name : ""}${s.starts_at ? `, ${clockOrDay(s.starts_at)}${s.ends_at ? "–" + clockOrDay(s.ends_at) : ""}` : ""})`)
     .join("\n");
   const taken = existing.map((c) => `- ${c.title}`).join("\n") || "(none)";
   const system =
@@ -136,13 +138,21 @@ export async function generateQuests({ event, subEvents, existing, theme, count 
     `Event: ${event.name} — ${event.kind} at ${event.venue || "the venue"}.\n${event.description || ""}\n\n` +
     `Sub-events:\n${lineup || "(none)"}\n\nExisting quests (avoid duplicates):\n${taken}\n\n` +
     `Audience: ${audience}. Theme / sponsor brief: ${theme || "anything that fits the event vibe"}.\n` +
+    (focus ? `Every quest must be about "${focus.name}" (sub-event id ${focus.id}) and happen during that set.\n` : "") +
+    "Never invent quotes, opinions or personal details about real artists.\n" +
     `Create ${count} new quests.`;
   const out = await askJSON({ system, content: text, schema: questSchema, effort: "medium", maxTokens: 8000 });
   return out.quests;
 }
 
-function mockQuests({ event, subEvents, theme, count }) {
-  const ideas = [
+function mockQuests({ event, subEvents, focus, theme, count }) {
+  const setIdeas = [
+    ["Light Show Hunter", "Capture the biggest light moment of the set.", "A concert stage with bright lights"],
+    ["Singalong Squad", "Catch your crew singing along during the set.", "Two or more people singing or cheering at a concert"],
+    ["Hands in the Air", "Get the crowd with their hands up while the set is on.", "A concert crowd with raised hands"],
+    ["Back of the Crowd", "Show how far back the crowd goes during the set.", "A large crowd in front of a stage, seen from behind"],
+  ];
+  const ideas = focus ? setIdeas : [
     ["Crowd Wave Captain", "Start (or join!) a crowd wave and capture it.", "A crowd with raised arms in motion"],
     ["Merch Mirror Selfie", "Snap a selfie with the official merch.", "A person with event merchandise"],
     ["Stage Silhouette", "Catch a performer in silhouette against the lights.", "A stage with strong backlight and a performer"],
@@ -158,6 +168,7 @@ function mockQuests({ event, subEvents, theme, count }) {
       proof,
       sub_event_id: s ? s.id : null,
       anchor: s ? s.name : event.venue,
+      during_set: !!s?.starts_at && !!s?.ends_at && s.kind !== "food" && (!!focus || i === 2), // fără set ales, o idee din listă ține de un set
       points: 40 + i * 15,
       hashtag: event.name.replace(/\W+/g, "") + "Quest",
     };

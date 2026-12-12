@@ -10,6 +10,7 @@ export const SOURCES = {
 export const TABS = [
   ["map", "🗺️", "Map"],
   ["quests", "🎯", "Quests"],
+  ["lineup", "📅", "Lineup"],
   ["hype", "🔥", "Hype"],
   ["rank", "🏆", "Rank"],
   ["me", "👤", "Me"],

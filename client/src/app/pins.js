@@ -1,8 +1,19 @@
 // HTML-ul pinilor, comun hărții 2D (Leaflet) și celei 3D (MapLibre). Desenul e în CSS.
+import { formatWhen, isFlash, windowState } from "../lib/time.js";
+
 export const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-export const questHtml = (color, symbol, { done, selected } = {}) =>
-  `<div class="pin-wrap ${done ? "done" : "open"} ${selected ? "sel" : ""}" style="--c:${color}"><i class="pin-ring"></i><div class="pin"><span>${done ? "✓" : symbol}</span></div></div>`;
+/** `soon` = ora la care se deschide („21:30”), afișată sub pinul estompat; `flash` = provocare flash activă. */
+export const questHtml = (color, symbol, { done, selected, soon, flash } = {}) =>
+  `<div class="pin-wrap ${done ? "done" : soon ? "soon" : "open"} ${flash ? "flash" : ""} ${selected ? "sel" : ""}" style="--c:${color}"><i class="pin-ring"></i><div class="pin"><span>${done ? "✓" : flash ? "⚡" : symbol}</span></div>${soon && !done ? `<small class="pin-time">${esc(soon)}</small>` : ""}</div>`;
+
+/** Starea pinului unei provocări, pentru ambele hărți. */
+export const pinState = (c, now, selectedId) => ({
+  done: c.my_status === "approved",
+  selected: c.id === selectedId,
+  soon: windowState(c, now) === "soon" ? formatWhen(c.active_from) : null,
+  flash: isFlash(c),
+});
 
 export const YOU_HTML = `<div class="you-dot"><i></i></div>`;
 export const stageHtml = (label) => `<div class="stage-label">${esc(label)}</div>`;

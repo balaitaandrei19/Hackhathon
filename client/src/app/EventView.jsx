@@ -2,17 +2,21 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { api } from "../api.js";
 import { useAuth, isPartner } from "../auth.jsx";
 import { TABS } from "../constants.js";
+import { useBoundary } from "../hooks/useNow.js";
 import { useGeo } from "../hooks/useGeo.js";
 import { useLiveEvents } from "../hooks/useLiveEvents.js";
 import { useSocial } from "../hooks/useSocial.js";
 import { distanceMeters } from "../lib/format.js";
+import { formatWhen, isListed, syncClock, windowState } from "../lib/time.js";
 import { supports3D } from "../map3d/catalog.js";
 import { getQueryParam, setQueryParam } from "../router.jsx";
 import { CountUp, Skeleton } from "../ui/bits.jsx";
 import { useToast } from "../ui/Toasts.jsx";
 import CreateQuestSheet from "./CreateQuestSheet.jsx";
 import EventMap from "./EventMap.jsx";
+import FlashBanner from "./FlashBanner.jsx";
 import HypeTab from "./HypeTab.jsx";
+import LineupTab from "./LineupTab.jsx";
 import MeetSheet from "./MeetSheet.jsx";
 import ProfileTab from "./ProfileTab.jsx";
 import QuestList from "./QuestList.jsx";
@@ -26,7 +30,7 @@ const TAB_IDS = TABS.map(([id]) => id);
 /** Ca pe server: departe de festival, prietenii nu-ți văd poziția. */
 const FESTIVAL_RADIUS_M = 5000;
 
-/** Ecranul unui eveniment: antet, 5 tab-uri, butonul ＋, panourile și actualizările live. */
+/** Ecranul unui eveniment: antet, 6 tab-uri, bannerul flash, butonul ＋, panourile și actualizările live. */
 export default function EventView({ eventId, aiOn, onBack, onView }) {
   const { user } = useAuth();
   const toast = useToast();
@@ -42,15 +46,19 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
   const [gain, setGain] = useState(null);         // „+80” care plutește peste puncte
   // 2D sau 3D: alegerea se ține minte pe dispozitiv. Contează doar dacă festivalul are hartă 3D.
   const [mode3d, setMode3d] = useState(() => localStorage.getItem("qm_map") !== "2d" && supports3D());
+  const [lineupVersion, setLineupVersion] = useState(0); // crește când organizatorul schimbă programul
   const prevPoints = useRef(null);
   const geo = useGeo();
   const social = useSocial(eventId, geo.location);
 
   const load = useCallback(
-    () => api.get(`/api/events/${eventId}`).then(setEv).catch((e) => setError(e.message)),
+    () => api.get(`/api/events/${eventId}`).then((e) => { syncClock(e.server_now); setEv(e); }).catch((e) => setError(e.message)),
     [eventId]
   );
   useEffect(() => { load(); }, [load]);
+
+  // Redesenăm doar când o provocare se deschide sau se termină, nu în fiecare secundă.
+  const now = useBoundary((ev?.challenges ?? []).flatMap((c) => [c.active_from, c.active_until]));
 
   function setTab(next) {
     setDirection(TAB_IDS.indexOf(next) >= TAB_IDS.indexOf(tab) ? 1 : -1);
@@ -74,6 +82,10 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
     challenge: (c) => setEv((e) => e && { ...e, challenges: [c, ...e.challenges.filter((x) => x.id !== c.id)] }),
     challenge_removed: ({ id }) => setEv((e) => e && { ...e, challenges: e.challenges.filter((x) => x.id !== id) }),
     reward_stock: ({ id, rewards_left }) => setEv((e) => e && { ...e, challenges: e.challenges.map((c) => (c.id === id ? { ...c, rewards_left } : c)) }),
+    // Aceeași provocare, acum activă; toast-ul și bannerul apar din FlashBanner.
+    flash: (c) => setEv((e) => e && { ...e, challenges: [c, ...e.challenges.filter((x) => x.id !== c.id)] }),
+    lineup: () => { setLineupVersion((v) => v + 1); load(); },
+    poll: load,
     activity: (a) => {
       if (a.user === user.name) return;
       setTicker({ ...a, key: Date.now() });
@@ -100,6 +112,7 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
   const hypeFor = (key) => ev.hype.find((h) => h.target_key === key);
   const eventHype = hypeFor(`e:${ev.id}`);
   const selected = selectedId && ev.challenges.find((c) => c.id === selectedId);
+  const listed = { ...ev, challenges: ev.challenges.filter((c) => isListed(c, now)) }; // fără cele terminate
   const hasOfficialQuests = ev.challenges.some((c) => c.source !== "community");
   const staff = isPartner(user);
   const tabIndex = TAB_IDS.indexOf(tab);
@@ -166,6 +179,8 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
         </div>
       </header>
 
+      <FlashBanner quests={listed.challenges} onOpen={setSelectedId} />
+
       {ticker && (
         <div key={ticker.key} className="ticker" onAnimationEnd={(e) => e.animationName === "ticker-life" && setTicker(null)}>
           <span className="live-dot" /> <b>{ticker.user}</b> completed “{ticker.challenge}” <span className="ticker-pts">+{ticker.points}</span>
@@ -177,7 +192,8 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
           {tab === "map" && (
             <Suspense fallback={<Skeleton h="100%" r={0} />}>
             <ActiveMap
-              ev={ev}
+              ev={listed}
+              now={now}
               location={geo.location}
               selectedId={selectedId}
               onSelect={setSelectedId}
@@ -194,7 +210,8 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
             />
             </Suspense>
           )}
-          {tab === "quests" && <QuestList ev={ev} location={geo.location} onSelect={setSelectedId} />}
+          {tab === "quests" && <QuestList ev={listed} now={now} location={geo.location} onSelect={setSelectedId} />}
+          {tab === "lineup" && <LineupTab ev={listed} version={lineupVersion} onQuest={setSelectedId} />}
           {tab === "hype" && <HypeTab ev={ev} hypeFor={hypeFor} onRated={load} />}
           {tab === "rank" && (
             <RankTab ev={ev} invites={social.data?.invites || 0} onView={onView} onPickMeet={startMeetPick} onCrewChange={social.reload} />
@@ -277,8 +294,13 @@ export default function EventView({ eventId, aiOn, onBack, onView }) {
           onClose={() => setDraft(null)}
           onCreated={(c) => {
             setDraft(null);
+            load();
+            if (c.window_kind === "flash" && windowState(c) === "soon") {
+              toast(`Flash quest scheduled for ${formatWhen(c.active_from)}. Fans get an alert when it starts.`, { icon: "⚡", kind: "ok", ms: 6000 });
+              return;
+            }
             setSelectedId(c.id);
-            toast("Quest is live on the map!", { icon: "🚀", kind: "ok" });
+            toast(c.active_from && windowState(c) === "soon" ? `Quest published. It opens at ${formatWhen(c.active_from)}.` : "Quest is live on the map!", { icon: "🚀", kind: "ok" });
           }}
         />
       )}

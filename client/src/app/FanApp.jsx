@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
+import { useReminders } from "../hooks/useReminders.js";
 import { getQueryParam, Link, setQueryParam } from "../router.jsx";
 import { LogoPin } from "../ui/bits.jsx";
 import { SOCIAL_MESSAGES } from "../ui/SocialButtons.jsx";
@@ -24,6 +25,7 @@ export default function FanApp() {
   const [aiOn, setAiOn] = useState(null);
   const [providers, setProviders] = useState([]);
   const toast = useToast();
+  useReminders(user && user.role !== "admin" ? user.id : null);
 
   useEffect(() => {
     api.get("/api/config").then((c) => { setAiOn(c.ai); setProviders(c.social); }).catch(() => {});

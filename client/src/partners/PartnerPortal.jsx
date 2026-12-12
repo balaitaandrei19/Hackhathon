@@ -3,7 +3,9 @@ import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { formatTime } from "../lib/format.js";
 import { Link } from "../router.jsx";
+import { formatWhen, isFlash, windowState } from "../lib/time.js";
 import { AddQuestFor } from "./AdminPartners.jsx";
+import LineupEditor from "./LineupEditor.jsx";
 import { ChangePasswordForm } from "../ui/ChangePassword.jsx";
 import { Button, CountUp, Empty, Skeleton, StatusPill, stagger } from "../ui/bits.jsx";
 import FestivalForm from "../ui/FestivalForm.jsx";
@@ -119,7 +121,7 @@ export default function PartnerPortal({ partner }) {
                   <tr key={c.id}>
                     <td><b>{c.title}</b>{c.reward && <div className="tiny muted">🎁 {c.reward}{c.reward_stock != null && ` · ${c.won} of ${c.reward_stock} won`}{c.reward_claimable && ` · ${c.claimed} handed out`}</div>}</td>
                     <td className="muted">{c.event_name}</td>
-                    <td><StatusPill status={c.status} /></td>
+                    <td><StatusPill status={c.status} /><QuestTiming quest={c} /></td>
                     <td><b>{c.completions}</b></td>
                   </tr>
                 ))}
@@ -142,27 +144,21 @@ export default function PartnerPortal({ partner }) {
   );
 }
 
-function FestivalCard({ ev, style, asAdmin, onChanged }) {
-  const toast = useToast();
-  const [stage, setStage] = useState("");
-  const [kind, setKind] = useState("artist");
-  const [busy, setBusy] = useState(false);
-  const [edit3d, setEdit3d] = useState(false);
+/** „opens Sat 21:30” / „open until 23:00” / „ended”, pentru provocările cu fereastră de timp. */
+function QuestTiming({ quest: c }) {
+  if (c.window_kind === "none") return null;
+  const state = windowState(c);
+  return (
+    <div className="tiny muted">
+      {isFlash(c) && "⚡ "}
+      {state === "soon" ? `opens ${formatWhen(c.active_from)}` : state === "ended" ? "ended" : c.active_until ? `open until ${formatWhen(c.active_until)}` : "open"}
+    </div>
+  );
+}
 
-  async function addStage(e) {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await api.post(`/api/events/${ev.id}/sub-events`, { name: stage, kind });
-      toast(`Added “${stage}” to the lineup`, { icon: "🎤", kind: "ok" });
-      setStage("");
-      onChanged();
-    } catch (err) {
-      toast(err.message, { icon: "⚠️", kind: "err" });
-    } finally {
-      setBusy(false);
-    }
-  }
+function FestivalCard({ ev, style, asAdmin, onChanged }) {
+  const [editLineup, setEditLineup] = useState(false);
+  const [edit3d, setEdit3d] = useState(false);
 
   return (
     <div className={`fest-card card ${ev.status}`} style={style}>
@@ -180,15 +176,8 @@ function FestivalCard({ ev, style, asAdmin, onChanged }) {
         <span><b>{ev.completions}</b> completions</span>
         {ev.hype != null && <span><b>{ev.hype}</b> hype</span>}
       </div>
-      {ev.status !== "rejected" && (
-        <form className="row" onSubmit={addStage}>
-          <input className="input grow" value={stage} onChange={(e) => setStage(e.target.value)} placeholder="Add an artist, stage or panel" maxLength={80} required />
-          <select className="input auto" value={kind} onChange={(e) => setKind(e.target.value)}>
-            {["artist", "stage", "panel", "workshop", "food"].map((k) => <option key={k}>{k}</option>)}
-          </select>
-          <Button className="small" busy={busy}>Add</Button>
-        </form>
-      )}
+      {ev.status !== "rejected" && <button type="button" className="btn small" onClick={() => setEditLineup(true)}>🎤 Edit the line-up</button>}
+      {editLineup && <LineupEditor ev={ev} onClose={() => setEditLineup(false)} onChanged={onChanged} />}
       {ev.status !== "rejected" && (
         <div className="row spread wrap small">
           <span>🧊 3D map: <b>{ev.map3d_status === "pending" ? (ev.has_map3d ? "new version waiting for approval" : "waiting for approval") : ev.has_map3d ? "live" : ev.map3d_status === "rejected" ? "declined" : "none"}</b></span>

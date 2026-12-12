@@ -4,12 +4,15 @@ import { useAuth } from "../auth.jsx";
 import { SOURCES } from "../constants.js";
 import { confetti } from "../lib/confetti.js";
 import { distanceMeters, formatDistance } from "../lib/format.js";
+import { useBoundary } from "../hooks/useNow.js";
+import { formatWhen, isFlash, windowState } from "../lib/time.js";
 import { buildStoryCard, shareCaption, shareOrDownload } from "../lib/share.js";
 import { Button, ErrorText } from "../ui/bits.jsx";
 import RewardQr from "../ui/RewardQr.jsx";
 import ShareButtons from "../ui/ShareButtons.jsx";
 import Sheet from "../ui/Sheet.jsx";
 import { useToast } from "../ui/Toasts.jsx";
+import { Countdown } from "./FlashBanner.jsx";
 
 /**
  * Detaliile unei provocări: ce trebuie făcut, cât de departe ești,
@@ -37,6 +40,7 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
   const soldOut = quest.rewards_left === 0;
   const canShowQr = completed && won && quest.reward_claimable;
   const waiting = quest.my_status === "pending_review" && !result;
+  const timing = windowState(quest, useBoundary([quest.active_from, quest.active_until]));
   const isMine = quest.creator_id === user.id;
   // Cât de aproape ești, ca procent (pentru inelul de distanță).
   const closeness = distance == null ? 0 : Math.max(0, Math.min(100, 100 - ((distance - quest.radius_m) / 1000) * 100));
@@ -69,7 +73,8 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
       }
       onDone(res);
     } catch (err) {
-      setError(err.message);
+      // Serverul scrie ora României; aici o arătăm în ora telefonului.
+      setError(err.data?.code === "quest_not_open" ? `This quest opens at ${formatWhen(err.data.active_from)}` : err.message);
     } finally {
       setBusy(false);
     }
@@ -97,6 +102,14 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
         {subEvent && <span className="tag">{subEvent.name}{subEvent.location_name ? ` · ${subEvent.location_name}` : ""}</span>}
         <span className="tag pts">+{quest.points} pts</span>
       </div>
+      {!completed && (quest.active_from || quest.active_until) && (
+        <div className={`notice small ${timing === "open" ? (isFlash(quest) ? "flash" : "") : "warn"}`}>
+          {timing === "soon" ? <>🕘 Opens at <b>{formatWhen(quest.active_from)}</b>{subEvent && quest.window_kind === "set" ? `, when ${subEvent.name} starts` : ""}</>
+            : timing === "ended" ? "This quest has ended. Thanks for playing!"
+            : isFlash(quest) ? <>⚡ Flash quest: <b><Countdown until={quest.active_until} /></b> left</>
+            : quest.active_until ? <>Open until <b>{formatWhen(quest.active_until)}</b></> : "Open now"}
+        </div>
+      )}
       <h2 className="quest-title">{quest.title}</h2>
       <p className="quest-desc">{quest.description}</p>
       <div className="proof"><b>📸 Proof:</b> {quest.proof}</div>
@@ -123,7 +136,7 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
         </div>
       </div>
 
-      {!completed && !isMine && !waiting && (
+      {!completed && !isMine && !waiting && (timing === "open" || busy || result) && (
         <>
           {!inRange && (
             <button className="btn ghost small" onClick={() => geo.setDemo({ lat: quest.lat, lng: quest.lng, accuracy: 5 })}>

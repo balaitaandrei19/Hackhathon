@@ -5,6 +5,7 @@ import { Button, Empty, Skeleton, StatusPill, stagger } from "../ui/bits.jsx";
 import FestivalForm from "../ui/FestivalForm.jsx";
 import RedeemBox from "../ui/RedeemBox.jsx";
 import { useToast } from "../ui/Toasts.jsx";
+import LineupEditor from "../partners/LineupEditor.jsx";
 import AdminQuest from "./AdminQuest.jsx";
 
 const Map3DEditor = lazy(() => import("../map3d/Map3DEditor.jsx"));
@@ -14,6 +15,7 @@ export default function Festivals({ go }) {
   const toast = useToast();
   const [list, setList] = useState(null);
   const [showForm, setShowForm] = useState(false);
+  const [lineupFor, setLineupFor] = useState(null); // festivalul al cărui program îl editez
   const [map3dFor, setMap3dFor] = useState(null); // festivalul a cărui hartă 3D o editez
   const [questFor, setQuestFor] = useState(null); // festivalul la care adaug o provocare
   const load = useCallback(() => api.get("/api/admin/events").then(setList).catch(() => {}), []);
@@ -56,6 +58,7 @@ export default function Festivals({ go }) {
                   <td>
                     <b>{e.challenge_count}</b>
                     {e.status === "approved" && <div><button className="link tiny" onClick={() => setQuestFor(e.id)}>＋ quest</button></div>}
+                    {e.status !== "rejected" && <div><button className="link tiny" onClick={() => setLineupFor(e)}>line-up</button></div>}
                   </td>
                   <td className="small">
                     {e.has_map3d ? <StatusPill status="approved" /> : <span className="dim">2D only</span>}
@@ -69,6 +72,7 @@ export default function Festivals({ go }) {
         </div>
       )}
       <RedeemBox />
+      {lineupFor && <LineupEditor ev={lineupFor} onClose={() => setLineupFor(null)} onChanged={load} />}
       {map3dFor && (
         <Suspense fallback={null}>
           <Map3DEditor eventId={map3dFor} onClose={() => setMap3dFor(null)} onSaved={() => { setMap3dFor(null); load(); }} />
@@ -80,7 +84,7 @@ export default function Festivals({ go }) {
           onClose={() => setQuestFor(null)}
           onCreated={() => {
             setQuestFor(null);
-            toast("Quest is live on the map!", { icon: "🚀", kind: "ok" });
+            toast("Quest published", { icon: "🚀", kind: "ok" });
             load();
           }}
         />

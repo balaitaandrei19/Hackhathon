@@ -17,9 +17,7 @@ export const DATABASE_URL =
 // COUNT(*) și SUM(...) întorc bigint, pe care `pg` îl dă implicit ca text.
 pg.types.setTypeParser(pg.types.builtins.INT8, (v) => parseInt(v, 10));
 pg.types.setTypeParser(pg.types.builtins.NUMERIC, (v) => parseFloat(v));
-// TIMESTAMP (ora locală a evenimentului) -> "2026-12-08T14:00:00", pe care clientul îl citește cu new Date()
-pg.types.setTypeParser(pg.types.builtins.TIMESTAMP, (v) => v.replace(" ", "T"));
-// TIMESTAMPTZ (momente de timp) -> ISO în UTC, de ex. "2026-12-08T17:31:35.000Z"
+// TIMESTAMPTZ (toate momentele de timp) -> ISO în UTC, de ex. "2026-12-08T17:31:35.000Z"
 pg.types.setTypeParser(pg.types.builtins.TIMESTAMPTZ, (v) => new Date(v).toISOString());
 
 export const pool = new pg.Pool({

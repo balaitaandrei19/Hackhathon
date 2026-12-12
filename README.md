@@ -75,6 +75,37 @@ Codul merge o singură dată. Premiul poate fi predat doar de cel care a creat p
 
 QR-ul conține adresa de la care fanul a deschis aplicația. Dacă o deschide pe `localhost`, telefonul altcuiva nu o poate accesa: la teste folosește `http://<IP-calculator>:3001`.
 
+## Programul festivalului (Lineup) și provocările cu fereastră de timp
+
+**Lineup.** Tab-ul *Lineup* arată programul pe zile și scene, cu *Now playing* și *Up next*. Seturile de după miezul nopții (până la 06:00) apar la seara dinainte.
+- **Steaua** salvează un set. Cu 10 minute înainte apare un toast, oriunde ești în aplicație.
+- **Echipa:** pe fiecare set vezi avatarele colegilor de echipă care l-au salvat. Altcineva nu vede ce ai salvat.
+- **Provocările legate de un set** apar și pe cardul lui.
+- **Organizatorul** editează programul din `/partners` → *Edit the line-up*; adminul, și din `/admin` → *Festivals* → *line-up*. Când muți un set, se mută și provocările „during a set”.
+
+**Când e deschisă o provocare** aleg partenerii și adminul, la *When is it open?*:
+
+| Opțiune | Ce înseamnă |
+|---|---|
+| *Anytime* | fără limită |
+| *During a set* | cât ține setul de la *Linked to*; urmează programul dacă se schimbă |
+| *Custom* | început și/sau sfârșit alese |
+| *⚡ Flash* | începe acum sau la o oră aleasă și ține 5–120 de minute (implicit 15) |
+
+Înainte de început, provocarea apare estompată, cu *Opens at …*. După final dispare din listă și de pe hartă, dar rămâne în profilul celor care au rezolvat-o. **Regula e pe server:** o poză ajunsă în afara ferestrei primește 409, iar una ajunsă la timp rămâne valabilă și dacă adminul o aprobă mai târziu.
+
+**Flash quests.** Cât nu sunt active, fanii nu le văd. Când încep (și cele programate), toți cei cu festivalul deschis primesc un toast și un banner cu numărătoare inversă, o singură dată. Un partener poate avea o singură flash quest la un moment dat.
+
+**Orele** se salvează ca momente exacte și se afișează în ora telefonului. Textele scrise de server folosesc `EVENT_TZ` (implicit `Europe/Bucharest`).
+
+**Fără SSE** (de exemplu prin tunelul rapid Cloudflare), aplicația verifică la 20 de secunde, deci flash quests ajung oricum.
+
+**Pentru prezentare**, la *Danube Pulse*:
+- `npm run demo:lineup` aliniază programul la ora curentă (un set live, unul peste 20 de minute), fără să șteargă conturi, puncte sau poze. Rulează-l chiar înainte de demo.
+- `npm run demo:flash` lansează o flash quest de 15 minute; `npm run demo:flash -- 5`, una de 5 minute.
+
+Artiștii din programul demo sunt reali, dar apar **doar cu numele**, sub textul *Demo lineup*: orele și provocările sunt inventate, iar recenzii demo despre ei nu există.
+
 ## Harta 3D (opțională)
 
 Orice festival poate avea, pe lângă harta 2D, o hartă 3D. Fanul trece de la una la alta din comutatorul **2D / 3D** de pe hartă, iar alegerea se ține minte pe dispozitiv. Provocările, prietenii, punctul de întâlnire și GPS-ul sunt aceleași pe ambele. Festivalurile fără hartă 3D nu arată comutatorul și nu descarcă nimic în plus.
@@ -109,7 +140,8 @@ Tehnic: [MapLibre](https://maplibre.org) + three.js. Străzile și clădirile vi
 |---|---|
 | `server/src/index.js` | API Express: reguli de joc, geofence, verificare AI, clasament, actualizări live (SSE) |
 | `server/src/auth.js` | Parole (scrypt), sesiuni cookie, protecție CSRF, limitarea încercărilor |
-| `server/src/routes/` | `auth.js` (conturi), `oauth.js` (login social), `profile.js`, `friends.js`, `users.js` (pagina de profil), `crews.js` (echipe, clasamentul prietenilor), `locations.js` (prietenii pe hartă), `maps.js` (harta 3D), `claims.js` (predarea premiilor), `admin.js` (consola), `portal.js` (parteneri) |
+| `server/src/routes/` | `auth.js` (conturi), `oauth.js` (login social), `profile.js`, `friends.js`, `users.js` (pagina de profil), `crews.js` (echipe, clasamentul prietenilor), `locations.js` (prietenii pe hartă), `maps.js` (harta 3D), `lineup.js` (programul și stelele), `claims.js` (predarea premiilor), `admin.js` (consola), `portal.js` (parteneri) |
+| `server/src/windows.js`, `flash.js`, `reminders.js` | Ferestrele de timp ale provocărilor, anunțarea flash quests, ce seturi trebuie anunțate și când |
 | `server/src/photo.js` | Curățarea pozelor de dovadă: JPEG fără metadate (EXIF / GPS), maxim 2048 px |
 | `server/src/audit.js` | Jurnalul de acțiuni |
 | `server/src/db.js`, `migrate.js` | Conexiunea la PostgreSQL și aplicarea migrațiilor |
@@ -198,6 +230,7 @@ Cererile către `/api` și `/uploads` sunt trimise automat la serverul de pe por
 | `npm run db:up` / `npm run db:down` | Pornește / oprește PostgreSQL |
 | `npm run db:migrate` | Aplică migrațiile noi (se face oricum automat la pornirea serverului) |
 | `npm run db:reset` | **Șterge toate datele** și pune la loc datele demo. Util înainte de prezentare. |
+| `npm run demo:lineup` / `npm run demo:flash` | Programul demo la ora curentă / o flash quest imediată, la Danube Pulse |
 | `npm run db:demo-3d` | Adaugă hărțile 3D demo (Danube Pulse, Nibiru) fără să șteargă nimic |
 | `npm run db:import-sqlite` | Copiază datele din vechea bază `server/data/questmap.db` (adaugă `-- --force` dacă PostgreSQL are deja date) |
 | `npm run db:psql` | Consolă SQL în baza din Docker (`\dt` = tabele, `\q` = ieșire) |
@@ -214,7 +247,8 @@ Cererile către `/api` și `/uploads` sunt trimise automat la serverul de pe por
 | `live_locations` | Locația live împărțită cu prietenii (un rând per om, cât partajarea e pornită) |
 | `event_maps` | Hărțile 3D: versiunea publicată, propunerile și istoricul lor |
 | `events` | Festivaluri, cu coordonate și status de aprobare |
-| `sub_events` | Artiști, panel-uri, scene, food court dintr-un festival |
+| `sub_events` | Artiști, panel-uri, scene, food court dintr-un festival, cu scenă și ore |
+| `saved_sets` | Seturile salvate de fani (*My lineup*) |
 | `challenges` | Provocări: sursă (`official` / `sponsor` / `community` / `ai`), loc, rază, puncte, recompensă, verdictul AI |
 | `submissions` | Pozele trimise: hash (pentru duplicate), distanță, verdict, puncte |
 | `ratings` | Stele și comentarii (o evaluare per utilizator per țintă) |
@@ -224,7 +258,7 @@ Cererile către `/api` și `/uploads` sunt trimise automat la serverul de pe por
 
 ### Cum schimbi schema
 
-Nu modifica migrațiile care au rulat deja. Creezi un fișier nou, de exemplu `server/db/migrations/010_badges.sql`:
+Nu modifica migrațiile care au rulat deja. Creezi un fișier nou, de exemplu `server/db/migrations/013_badges.sql`:
 
 ```sql
 ALTER TABLE users ADD COLUMN badge TEXT;
@@ -253,6 +287,8 @@ Parametrii se scriu `$1, $2, ...` și se trimit separat. Nu lipi niciodată date
 | Rămâi logat | Închide tab-ul sau browserul și redeschide `/`: intri direct în cont. |
 | Provocare rezolvată | *Danube Pulse Festival* → *Quests* → o provocare → **🛰️ Demo: teleport** → **📷 Snap proof photo** → *Submit*. La verificare reușită apare confetti. |
 | Poză trimisă la admin | În modul mock, cam una din patru poze e „neclară” și ajunge în coada adminului. |
+| Program și stele | `ana.beats` → *Danube Pulse* → *Lineup*: un set e live, altul începe curând. Apasă steaua unui set. |
+| Flash quest | Ține festivalul deschis și rulează `npm run demo:flash`: în câteva secunde apar toast-ul și bannerul. |
 | Provocare proprie | Butonul **＋** → atinge harta → *Ideas* (AI) → *Publish*. Una cu „beer” merge la admin, una cu „steal” e respinsă. |
 | Hype | *Hype* → *Rate* → stele + comentariu. |
 | Cerere de partener | `/partners` → *Request account*. Apoi, în `/admin` → *Review queue*, aprob-o. |
