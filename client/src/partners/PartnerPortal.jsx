@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
 import { useAuth } from "../auth.jsx";
 import { formatTime } from "../lib/format.js";
@@ -10,6 +10,8 @@ import FestivalForm from "../ui/FestivalForm.jsx";
 import { MiniMap } from "../ui/MapPicker.jsx";
 import RedeemBox from "../ui/RedeemBox.jsx";
 import { useToast } from "../ui/Toasts.jsx";
+
+const Map3DEditor = lazy(() => import("../map3d/Map3DEditor.jsx"));
 
 /** Portalul partenerului: cifre, festivalurile proprii (cu aprobare), provocările lui și contul.
  * Cu `partner`, adminul lucrează în portalul acelui partener (vezi AdminPartners). */
@@ -145,6 +147,7 @@ function FestivalCard({ ev, style, asAdmin, onChanged }) {
   const [stage, setStage] = useState("");
   const [kind, setKind] = useState("artist");
   const [busy, setBusy] = useState(false);
+  const [edit3d, setEdit3d] = useState(false);
 
   async function addStage(e) {
     e.preventDefault();
@@ -185,6 +188,18 @@ function FestivalCard({ ev, style, asAdmin, onChanged }) {
           </select>
           <Button className="small" busy={busy}>Add</Button>
         </form>
+      )}
+      {ev.status !== "rejected" && (
+        <div className="row spread wrap small">
+          <span>🧊 3D map: <b>{ev.map3d_status === "pending" ? (ev.has_map3d ? "new version waiting for approval" : "waiting for approval") : ev.has_map3d ? "live" : ev.map3d_status === "rejected" ? "declined" : "none"}</b></span>
+          <button type="button" className="btn tiny" onClick={() => setEdit3d(true)}>{ev.map3d_status === "pending" || ev.has_map3d ? "Edit" : asAdmin ? "Add" : "Propose one"}</button>
+          {ev.map3d_status === "rejected" && ev.map3d_note && <div className="muted">Admin: “{ev.map3d_note}”</div>}
+        </div>
+      )}
+      {edit3d && (
+        <Suspense fallback={null}>
+          <Map3DEditor eventId={ev.id} onClose={() => setEdit3d(false)} onSaved={() => { setEdit3d(false); onChanged(); }} />
+        </Suspense>
       )}
       {ev.status === "approved" && !asAdmin && <Link to={`/?event=${ev.id}&tab=map`} className="btn small cyan">Open in the app →</Link>}
     </div>

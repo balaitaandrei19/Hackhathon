@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { api } from "../api.js";
 import { formatTime } from "../lib/format.js";
 import { Empty, Skeleton, stagger } from "../ui/bits.jsx";
 import { MiniMap } from "../ui/MapPicker.jsx";
+import Sheet from "../ui/Sheet.jsx";
 import { useToast } from "../ui/Toasts.jsx";
 import { ago } from "./logText.js";
+
+const ScenePreview = lazy(() => import("../map3d/Map3D.jsx").then((m) => ({ default: m.ScenePreview })));
 
 /** Coada de aprobări: conturi de partener, festivaluri, provocări și poze semnalate de AI. */
 export default function Queue({ onChange }) {
@@ -34,6 +37,7 @@ export default function Queue({ onChange }) {
         <>
           <Section title="👤 Partner account requests" items={q.partners} render={(p) => <PartnerItem p={p} onDone={done} />} />
           <Section title="🎪 Festival requests" items={q.events} render={(e) => <EventItem e={e} onDone={done} />} />
+          <Section title="🧊 3D maps proposed by organizers" items={q.maps} render={(m) => <MapItem m={m} onDone={done} />} />
           <Section title="🎯 Quests flagged by the AI" items={q.challenges} render={(c) => <ChallengeItem c={c} onDone={done} />} />
           <Section title="📸 Photos the AI wasn't sure about" items={q.submissions} render={(s) => <SubmissionItem s={s} onDone={done} />} />
         </>
@@ -124,6 +128,26 @@ const EventItem = ({ e, onDone }) => (
     <div className="tiny muted">by <b>{e.organizer_name || "?"}</b>{e.organizer_org ? ` (${e.organizer_org})` : ""} · {ago(e.created_at)}</div>
   </Decide>
 );
+
+function MapItem({ m, onDone }) {
+  const [open, setOpen] = useState(false);
+  const names = m.scene.objects.map((o) => o.label).filter(Boolean);
+  return (
+    <Decide url={`/api/admin/maps/${m.id}`} onDone={onDone}>
+      <h3>{m.emoji} {m.event_name}</h3>
+      <div className="muted small">{m.scene.objects.length} objects · by <b>{m.user_name || "?"}</b> · {ago(m.created_at)}</div>
+      {m.replaces && <div className="small">Replaces the 3D map that's live now.</div>}
+      {names.length > 0 && <div className="quote small">{names.slice(0, 8).join(", ")}{names.length > 8 ? "…" : ""}</div>}
+      <button className="btn small cyan" onClick={() => setOpen(true)}>🧊 Preview in 3D</button>
+      {open && (
+        <Sheet onClose={() => setOpen(false)} label={`3D map of ${m.event_name}`}>
+          <h2>{m.emoji} {m.event_name}</h2>
+          <Suspense fallback={<Skeleton h={320} />}><ScenePreview center={m} scene={m.scene} /></Suspense>
+        </Sheet>
+      )}
+    </Decide>
+  );
+}
 
 const ChallengeItem = ({ c, onDone }) => (
   <Decide url={`/api/admin/challenges/${c.id}`} negative="remove" negLabel="Remove" onDone={onDone}>

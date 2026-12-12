@@ -31,6 +31,7 @@ export default function Overview({ counts, go }) {
     ? [
         ["partners", "👤", "partner account requests"],
         ["events", "🎪", "festival requests"],
+        ["maps", "🧊", "3D map proposals"],
         ["challenges", "🎯", "quests flagged by AI"],
         ["submissions", "📸", "photos flagged by AI"],
       ].filter(([k]) => counts[k] > 0)

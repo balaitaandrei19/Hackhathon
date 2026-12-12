@@ -1,29 +1,13 @@
 import L from "leaflet";
 import { Circle, MapContainer, Marker, TileLayer, useMapEvents } from "react-leaflet";
 import { SOURCES } from "../constants.js";
+import { draftHtml, friendHtml, meetHtml, questHtml, stageHtml, YOU_HTML } from "./pins.js";
 
-// ---- iconițele de pe hartă (HTML desenat cu CSS: .pin, .you-dot, .stage-label) ----
-const questIcon = (color, symbol, { done, selected } = {}) =>
-  L.divIcon({
-    className: "",
-    html: `<div class="pin-wrap ${done ? "done" : "open"} ${selected ? "sel" : ""}" style="--c:${color}"><i class="pin-ring"></i><div class="pin"><span>${done ? "✓" : symbol}</span></div></div>`,
-    iconSize: [36, 44],
-    iconAnchor: [18, 42],
-  });
-
-const youIcon = L.divIcon({ className: "", html: `<div class="you-dot"><i></i></div>`, iconSize: [20, 20], iconAnchor: [10, 10] });
-
-const stageIcon = (label) =>
-  L.divIcon({ className: "", html: `<div class="stage-label">${label.replace(/</g, "&lt;")}</div>`, iconSize: [0, 0] });
-
-const draftIcon = questIcon("#ffffff", "＋", { selected: true });
-
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-/** „acum”, „4m”, „2h” — de când n-a mai trimis poziția. */
-export const seenAgo = (s) => (s < 120 ? "now" : s < 3600 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`);
-/** După 15 minute fără poziție nouă, pinul pălește: poate s-a mutat de atunci. */
-const STALE_S = 15 * 60;
+// ---- iconițele de pe hartă (HTML-ul e în pins.js, comun cu harta 3D) ----
+const questIcon = (color, symbol, state) => L.divIcon({ className: "", html: questHtml(color, symbol, state), iconSize: [36, 44], iconAnchor: [18, 42] });
+const youIcon = L.divIcon({ className: "", html: YOU_HTML, iconSize: [20, 20], iconAnchor: [10, 10] });
+const stageIcon = (label) => L.divIcon({ className: "", html: stageHtml(label), iconSize: [0, 0] });
+const draftIcon = L.divIcon({ className: "", html: draftHtml, iconSize: [36, 44], iconAnchor: [18, 42] });
 
 // Aceeași iconiță pentru același HTML: altfel Leaflet ar reconstrui pinul (și animația) la fiecare randare.
 const iconCache = new Map();
@@ -36,20 +20,8 @@ const cachedIcon = (html, size, anchor) => {
   }
   return icon;
 };
-
-const friendIcon = (p) =>
-  cachedIcon(
-    `<div class="friend-pin ${p.crew ? "crew" : ""} ${p.age_s > STALE_S ? "stale" : ""}">
-      <div class="friend-ava">${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="">` : esc(p.name[0].toUpperCase())}</div>
-      <span class="friend-name">${esc(p.name)} · ${seenAgo(p.age_s)}</span></div>`,
-    [36, 36], [18, 18]
-  );
-
-const meetIcon = (label, draft) =>
-  cachedIcon(
-    `<div class="meet-pin ${draft ? "draft" : ""}"><i class="meet-ring"></i><div class="meet-flag">🚩</div><span class="meet-label">${esc(label || "Meet here")}</span></div>`,
-    [40, 40], [20, 36]
-  );
+const friendIcon = (p) => cachedIcon(friendHtml(p), [36, 36], [18, 18]);
+const meetIcon = (label, draft) => cachedIcon(meetHtml(label, draft), [40, 40], [20, 36]);
 
 /** În modul „plasează provocarea”, o atingere pe hartă alege locul. */
 function PickOnClick({ enabled, onPick }) {

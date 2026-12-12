@@ -5,6 +5,7 @@ import { audit } from "../audit.js";
 import { broadcast } from "../live.js";
 import { refreshHype } from "../hype.js";
 import { httpError, intId, leaderboard, challengeWithStats, parseEventBody, winsReward, broadcastStock } from "../lib.js";
+import { MAP3D_COLUMNS, reviewMap } from "../map3d.js";
 import { requireAdmin } from "../admin-auth.js";
 import { hashPassword, generatePassword, validateName, publicUser, endAllSessions } from "../auth.js";
 
@@ -32,7 +33,7 @@ router.get("/me", (req, res) => res.json(publicUser(req.admin)));
 
 // ---- ce așteaptă o decizie ---------------------------------------------------------
 router.get("/queue", async (_req, res) => {
-  const [partners, events, challenges, submissions] = await Promise.all([
+  const [partners, events, challenges, submissions, maps] = await Promise.all([
     all(`SELECT id, name, role, org_name, contact, request_note, created_at
          FROM users WHERE status = 'pending' ORDER BY created_at`),
     all(`SELECT e.*, u.name AS organizer_name, u.org_name AS organizer_org
@@ -48,10 +49,14 @@ router.get("/queue", async (_req, res) => {
          FROM submissions s JOIN challenges c ON c.id = s.challenge_id JOIN events e ON e.id = c.event_id
          JOIN users u ON u.id = s.user_id
          WHERE s.status = 'pending_review' ORDER BY s.created_at`),
+    all(`SELECT m.id, m.event_id, m.scene, m.created_at, e.name AS event_name, e.emoji, e.lat, e.lng, u.name AS user_name,
+                EXISTS (SELECT 1 FROM event_maps x WHERE x.event_id = m.event_id AND x.status = 'approved') AS replaces
+         FROM event_maps m JOIN events e ON e.id = m.event_id LEFT JOIN users u ON u.id = m.created_by
+         WHERE m.status = 'pending' ORDER BY m.created_at`),
   ]);
   res.json({
-    counts: { partners: partners.length, events: events.length, challenges: challenges.length, submissions: submissions.length },
-    partners, events, challenges, submissions,
+    counts: { partners: partners.length, events: events.length, challenges: challenges.length, submissions: submissions.length, maps: maps.length },
+    partners, events, challenges, submissions, maps,
   });
 });
 
@@ -162,7 +167,7 @@ router.get("/events", async (_req, res) => {
   res.json(await all(
     `SELECT e.id, e.name, e.kind, e.venue, e.emoji, e.status, e.starts_at, e.ends_at, e.lat, e.lng, e.review_note, e.created_at,
             u.name AS organizer_name,
-            (SELECT COUNT(*) FROM challenges c WHERE c.event_id = e.id AND c.status = 'approved') AS challenge_count
+            (SELECT COUNT(*) FROM challenges c WHERE c.event_id = e.id AND c.status = 'approved') AS challenge_count, ${MAP3D_COLUMNS}
      FROM events e LEFT JOIN users u ON u.id = e.organizer_id
      ORDER BY (e.status = 'pending') DESC, e.created_at DESC`
   ));
@@ -198,6 +203,19 @@ router.post("/events/:id", async (req, res) => {
     targetType: "event", targetId: e.id, eventId: e.id, details: { name: e.name, note },
   });
   res.json(e);
+});
+
+// ---- hărți 3D propuse de organizatori ------------------------------------------------
+router.post("/maps/:id", async (req, res) => {
+  const { approve, note } = decisionOf(req.body);
+  const m = await reviewMap(intId(req.params.id), approve, note);
+  if (!m) throw httpError(409, "This 3D map was already reviewed");
+  const e = await get("SELECT name FROM events WHERE id = $1", m.event_id);
+  await audit({
+    actor: req.admin, action: approve ? "map3d.approved" : "map3d.rejected",
+    targetType: "event", targetId: m.event_id, eventId: m.event_id, details: { name: e.name, note },
+  });
+  res.json(m);
 });
 
 // ---- provocări semnalate de AI -------------------------------------------------------

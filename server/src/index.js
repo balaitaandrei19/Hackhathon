@@ -21,6 +21,8 @@ import portalRoutes from "./routes/portal.js";
 import authRoutes from "./routes/auth.js";
 import friendRoutes from "./routes/friends.js";
 import claimRoutes from "./routes/claims.js";
+import mapRoutes from "./routes/maps.js";
+import { liveMap } from "./map3d.js";
 import crewRoutes from "./routes/crews.js";
 import locationRoutes, { startLocationCleanup } from "./routes/locations.js";
 import profileRoutes, { privateProfile } from "./routes/profile.js";
@@ -94,7 +96,7 @@ app.get("/api/events", async (_req, res) => {
 app.get("/api/events/:id", async (req, res) => {
   const user = await currentUser(req, { required: false });
   const e = await visibleEvent(req.params.id, user);
-  const [subEvents, challenges, ratings, hype, board, myPoints] = await Promise.all([
+  const [subEvents, challenges, ratings, hype, board, myPoints, map3d] = await Promise.all([
     all("SELECT * FROM sub_events WHERE event_id = $1 ORDER BY starts_at NULLS FIRST, id", e.id),
     all(
       `SELECT ${CHALLENGE_COLUMNS} FROM challenges c WHERE c.event_id = $1 AND c.status = 'approved'
@@ -107,9 +109,11 @@ app.get("/api/events/:id", async (req, res) => {
     eventHype(e.id),
     leaderboard(e.id),
     user ? userPoints(user.id, e.id) : 0,
+    liveMap(e.id),
   ]);
   res.json({
     ...e,
+    has_map3d: !!map3d, // scena se cere separat: GET /api/events/:id/map3d
     sub_events: subEvents,
     challenges,
     hype,
@@ -444,6 +448,7 @@ app.get("/api/events/:id/stream", (req, res) => subscribe(intId(req.params.id, "
 app.use("/api/admin", adminRoutes);
 app.use("/api/portal", portalRoutes);
 // Echipe, clasamentul prietenilor și prietenii pe hartă (vezi routes/crews.js și routes/locations.js).
+app.use("/api/events/:id/map3d", mapRoutes);
 app.use("/api/events/:id", crewRoutes, locationRoutes);
 app.use("/api", (_req, _res, next) => next(httpError(404, "Not found")));
 

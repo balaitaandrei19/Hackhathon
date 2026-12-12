@@ -71,6 +71,12 @@ Un organizator aprobat trimite din portal *Request a festival* (nume, tip, iconi
 
 ---
 
+### Harta 3D
+
+Opțională, pentru orice festival. Adminul o adaugă direct din *Festivals* (coloana *3D map*); organizatorul o propune din portal, iar tu o previzualizezi și o aprobi din *Review queue*. *Remove*, din editor, lasă festivalul doar cu harta 2D.
+
+---
+
 ## Moderarea AI
 
 ### Provocările create de fani
@@ -112,6 +118,7 @@ Fiecare acțiune se scrie în tabela `audit_log`, cu momentul, cine a acționat 
 | `partner.requested`, `partner.approved`, `partner.rejected` | cereri de cont de partener |
 | `account.created`, `account.password_reset`, `account.disabled`, `account.enabled`, `role.changed` | acțiunile adminului pe conturi |
 | `event.requested`, `event.approved`, `event.rejected`, `event.created`, `subevent.created` | festivaluri și lineup |
+| `map3d.proposed`, `map3d.published`, `map3d.approved`, `map3d.rejected`, `map3d.removed` | harta 3D a unui festival |
 | `challenge.created`, `challenge.deleted` | provocări create sau șterse de autor (cele șterse sunt doar ascunse: rezolvările și punctele participanților rămân) |
 | `challenge.ai_approved`, `challenge.ai_flagged`, `challenge.ai_removed` | decizia AI |
 | `challenge.approved`, `challenge.removed` | decizia adminului |

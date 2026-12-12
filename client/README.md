@@ -30,6 +30,7 @@ src/
     QuestList.jsx  QuestSheet.jsx  CreateQuestSheet.jsx  HypeTab.jsx  RankTab.jsx  ProfileTab.jsx
   partners/               portalul partenerilor (login, cerere de cont, festivaluri, statistici)
   admin/                  consola (Overview, Queue, Festivals, People, ActivityLog)
+  map3d/                  harta 3D: catalog, modele (three.js), motor (MapLibre), vedere și editor
   claim/                  pagina deschisă de QR-ul unui premiu
   ui/                     componente comune
     bits.jsx              Aurora (fundal), LogoPin, CountUp, Segmented, Field, PasswordField, Button, …

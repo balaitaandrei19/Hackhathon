@@ -9,7 +9,7 @@ import { ensureAdminAccount } from "../src/admin-auth.js";
 try {
   await waitForDb();
   await transaction(({ run }) =>
-    run(`DROP TABLE IF EXISTS live_locations, crew_members, crews, friendships, social_accounts, sessions, audit_log, hype, ratings, submissions, challenges, sub_events, events, users, schema_migrations CASCADE`)
+    run(`DROP TABLE IF EXISTS event_maps, live_locations, crew_members, crews, friendships, social_accounts, sessions, audit_log, hype, ratings, submissions, challenges, sub_events, events, users, schema_migrations CASCADE`)
   );
   await migrate();
   await ensureAdminAccount();

@@ -18,6 +18,7 @@ export default defineConfig({
       "/uploads": { target: SERVER, changeOrigin: false },
     },
   },
+  worker: { format: "es" }, // worker-ul hărții 3D (MapLibre) e un modul
   build: {
     outDir: "dist",
     emptyOutDir: true,
