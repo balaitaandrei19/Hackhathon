@@ -1,6 +1,7 @@
 # QuestMap: interfața web
 
-React 19 + Leaflet (react-leaflet 5), construită cu Vite.
+React 19 + Leaflet (react-leaflet 5), construită cu Vite. O singură aplicație cu trei zone:
+`/` (fani), `/partners` (organizatori și sponsori), `/admin` (consola adminului).
 
 ```bash
 npm install          # o singură dată
@@ -10,38 +11,52 @@ npm run build        # → dist/, pe care îl servește serverul
 
 Din rădăcina proiectului, aceleași comenzi sunt `npm run dev:client` și `npm run build`.
 
-## De unde vine această sursă
-
-Sursa originală (`client/src`) nu a fost niciodată pusă în git. Exista doar build-ul ei (`dist/`), un singur fișier JavaScript minificat. Codul din `src/` a fost rescris pornind de la acel build: aceleași componente, aceleași texte, aceeași logică, de data asta cu nume clare și comentarii. CSS-ul e cel original.
-
-Verificări făcute la rescriere:
-- **Texte:** toate cele 1.564 de texte din bundle-ul nou (etichete, mesaje, URL-uri, clase CSS) sunt identice cu cele din bundle-ul vechi.
-- **CSS:** CSS-ul rezultat la build e identic, octet cu octet, cu cel vechi.
-- **Ecrane:** 26 de ecrane și fluxuri (login, listă, hartă, filtre, provocare, trimiterea unei poze aprobate și a uneia trimise la admin, creare de provocare cu idei AI și moderare, hype, comentarii, evaluare, clasament, profil, desktop) au fost fotografiate cu interfața veche și cu cea nouă. Imaginile sunt identice pixel cu pixel.
-
 ## Structura
 
 ```
 src/
-  main.jsx              pornirea aplicației + importul stilurilor
-  App.jsx               login → lista de evenimente → ecranul unui eveniment
-  api.js                cererile către server, contul salvat în localStorage
-  constants.js          tipurile de provocări, rolurile, tab-urile
-  styles.css            toate stilurile (variabilele de culoare sunt în :root)
-  hooks/
-    useGeo.js           locația GPS + „teleportarea” demo
-    useLiveEvents.js    actualizări live de la server (Server-Sent Events)
-  lib/
-    format.js           distanțe și ore
-    share.js            imaginea de tip story pentru TikTok / Instagram
-  components/
-    Login.jsx  Home.jsx  HypeMeter.jsx  Sheet.jsx
-    EventView.jsx       ecranul unui eveniment (tab-uri, butonul ＋, notificări)
-    EventMap.jsx        harta cu pini, scene și poziția ta
-    QuestList.jsx       tab-ul Quests
-    QuestSheet.jsx      detaliile unei provocări + trimiterea pozei
-    CreateQuestSheet.jsx  formularul de provocare nouă (cu idei AI)
-    HypeTab.jsx         scorurile de hype, comentariile, evaluarea
-    RankTab.jsx         clasamentul + pozele aprobate
-    ProfileTab.jsx      nivelul, recompensele, istoricul pozelor
+  main.jsx                pornirea aplicației + importul stilurilor
+  App.jsx                 alege zona după adresă: /, /partners, /admin
+  auth.jsx                sesiunea curentă (întreabă serverul cine e logat; cookie-ul e trimis automat)
+  api.js                  cererile către server; la 401 sesiunea e considerată expirată
+  router.jsx              rutare minimă (navigate, Link, parametri din URL), cu View Transitions
+  constants.js            tipurile de provocări, tab-urile, nivelurile
+  app/                    aplicația pentru fani
+    FanApp.jsx            login → lista de evenimente → ecranul unui eveniment
+    AuthScreen.jsx        intrare / cont nou
+    Home.jsx              salut, nivel, carduri de evenimente (înclinare 3D, LIVE)
+    EventView.jsx         antet cu puncte animate, tab-uri cu tranziții, flux live, butonul ＋
+    EventMap.jsx          harta: pini care pulsează, scene, poziția ta
+    QuestList.jsx  QuestSheet.jsx  CreateQuestSheet.jsx  HypeTab.jsx  RankTab.jsx  ProfileTab.jsx
+  partners/               portalul partenerilor (login, cerere de cont, festivaluri, statistici)
+  admin/                  consola (Overview, Queue, Festivals, People, ActivityLog)
+  ui/                     componente comune
+    bits.jsx              Aurora (fundal), LogoPin, CountUp, Segmented, Field, PasswordField, Button, …
+    Sheet.jsx             panou care urcă de jos (portal în <body>, se închide trăgându-l în jos)
+    Toasts.jsx            notificări cu bară de progres
+    HypeMeter.jsx         inelul de hype animat
+    MapPicker.jsx         hartă pentru ales locul unui festival + previzualizare
+    FestivalForm.jsx      formularul de festival (organizatori și admin)
+    ChangePassword.jsx    schimbarea parolei (și ecranul obligatoriu după o parolă generată)
+  hooks/                  useGeo (GPS + teleportare demo), useLiveEvents (Server-Sent Events)
+  lib/                    format (distanțe, ore), share (imaginea story), confetti
+  styles/                 base.css (design system + animații), app.css, console.css
 ```
+
+## Animații
+
+Animațiile folosesc doar `transform` și `opacity`, ca să meargă fluid și pe telefoane:
+- fundalul „aurora”;
+- intrarea ecranelor și a listelor, în cascadă;
+- tab-urile care alunecă, cu indicatorul animat;
+- cifrele care numără până la valoarea nouă;
+- bula „+80” când primești puncte;
+- pinii care pulsează;
+- podiumul care se ridică;
+- confetti când rezolvi o provocare.
+
+Pentru cine are activat în sistem „reduce motion”, toate se opresc.
+
+## Istoric
+
+Sursa originală a interfeței nu a fost niciodată pusă în git. A fost întâi reconstruită identic din build. Apoi interfața a fost refăcută complet: design nou animat, conturi cu parolă, portalul partenerilor și consola adminului în React.

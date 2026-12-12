@@ -1,17 +1,17 @@
-// API-ul adminului: /api/admin/*
-// Toate rutele, în afară de /login, cer `Authorization: Bearer <token>`.
+// API-ul adminului: /api/admin/*  (doar cu sesiunea adminului; login: POST /api/auth/admin-login)
 import { Router } from "express";
 import { all, get, run } from "../db.js";
 import { audit } from "../audit.js";
 import { broadcast } from "../live.js";
 import { refreshHype } from "../hype.js";
 import { httpError, intId, leaderboard, challengeWithStats, parseEventBody } from "../lib.js";
-import {
-  ADMIN_USER, adminLoginEnabled, checkCredentials, issueToken, requireAdmin, ensureAdminAccount,
-  tooManyFailures, recordFailure, clearFailures,
-} from "../admin-auth.js";
+import { requireAdmin } from "../admin-auth.js";
+import { hashPassword, generatePassword, validateName, publicUser, endAllSessions } from "../auth.js";
 
 const router = Router();
+router.use(requireAdmin);
+
+const STAFF = ["organizer", "sponsor"];
 
 /** Decizia trimisă de panou: 'approve' sau 'reject' / 'remove', plus o notă opțională. */
 function decisionOf(body, negative = "reject") {
@@ -20,32 +20,21 @@ function decisionOf(body, negative = "reject") {
   return { approve: d === "approve", note: String(body.note || "").trim().slice(0, 300) || null };
 }
 
-// ---- login -------------------------------------------------------------------
-router.post("/login", async (req, res) => {
-  if (!adminLoginEnabled) throw httpError(503, "Admin login is disabled: set ADMIN_PASSWORD on the server");
-  if (tooManyFailures(req.ip)) throw httpError(429, "Too many failed attempts. Try again in 15 minutes.");
-  const { username = "", password = "" } = req.body || {};
-  if (!checkCredentials(username, password)) {
-    recordFailure(req.ip);
-    await audit({ action: "admin.login_failed", details: { username: String(username).slice(0, 40), ip: req.ip } });
-    throw httpError(401, "Wrong username or password");
-  }
-  clearFailures(req.ip);
-  const admin = await ensureAdminAccount();
-  if (!admin) throw httpError(409, `A regular user is already called “${ADMIN_USER}” — set another ADMIN_USER in server/.env`);
-  await audit({ actor: admin, action: "admin.login", details: { ip: req.ip } });
-  res.json({ token: issueToken(admin.id), user: { id: admin.id, name: admin.name, role: admin.role } });
-});
+/** Un cont care poate fi administrat (nu adminul). */
+async function managedUser(id) {
+  const u = await get("SELECT * FROM users WHERE id = $1", intId(id, "User not found"));
+  if (!u) throw httpError(404, "User not found");
+  if (u.role === "admin") throw httpError(403, "The admin account can't be changed here");
+  return u;
+}
 
-router.use(requireAdmin);
-
-router.get("/me", (req, res) => res.json({ id: req.admin.id, name: req.admin.name, role: req.admin.role }));
+router.get("/me", (req, res) => res.json(publicUser(req.admin)));
 
 // ---- ce așteaptă o decizie ---------------------------------------------------------
 router.get("/queue", async (_req, res) => {
-  const [roles, events, challenges, submissions] = await Promise.all([
-    all(`SELECT id, name, requested_role, org_name, role_requested_at
-         FROM users WHERE role_status = 'pending' ORDER BY role_requested_at`),
+  const [partners, events, challenges, submissions] = await Promise.all([
+    all(`SELECT id, name, role, org_name, contact, request_note, created_at
+         FROM users WHERE status = 'pending' ORDER BY created_at`),
     all(`SELECT e.*, u.name AS organizer_name, u.org_name AS organizer_org
          FROM events e LEFT JOIN users u ON u.id = e.organizer_id
          WHERE e.status = 'pending' ORDER BY e.created_at`),
@@ -61,28 +50,111 @@ router.get("/queue", async (_req, res) => {
          WHERE s.status = 'pending_review' ORDER BY s.created_at`),
   ]);
   res.json({
-    counts: { roles: roles.length, events: events.length, challenges: challenges.length, submissions: submissions.length },
-    roles, events, challenges, submissions,
+    counts: { partners: partners.length, events: events.length, challenges: challenges.length, submissions: submissions.length },
+    partners, events, challenges, submissions,
   });
 });
 
-// ---- cereri de organizator / sponsor ----------------------------------------------
-router.post("/roles/:id", async (req, res) => {
+/** Statistici pentru panou. */
+router.get("/stats", async (_req, res) => {
+  res.json(await get(
+    `SELECT
+       (SELECT COUNT(*) FROM users WHERE role = 'attendee' AND status = 'active') AS fans,
+       (SELECT COUNT(*) FROM users WHERE role IN ('organizer', 'sponsor') AND status = 'active') AS partners,
+       (SELECT COUNT(*) FROM events WHERE status = 'approved') AS festivals,
+       (SELECT COUNT(*) FROM challenges WHERE status = 'approved') AS quests,
+       (SELECT COUNT(*) FROM submissions WHERE status = 'approved') AS photos,
+       (SELECT COUNT(*) FROM sessions WHERE expires_at > now() AND last_seen_at > now() - interval '15 minutes') AS online`
+  ));
+});
+
+// ---- cereri de cont de partener ----------------------------------------------------
+router.post("/partners/:id", async (req, res) => {
   const { approve, note } = decisionOf(req.body);
   const user = (await run(
-    approve
-      ? `UPDATE users SET role = requested_role, role_status = 'approved', role_note = $2
-         WHERE id = $1 AND role_status = 'pending' RETURNING *`
-      : `UPDATE users SET role_status = 'rejected', role_note = $2
-         WHERE id = $1 AND role_status = 'pending' RETURNING *`,
-    intId(req.params.id), note
+    `UPDATE users SET status = $2, review_note = $3, reviewed_at = now()
+     WHERE id = $1 AND status = 'pending' RETURNING *`,
+    intId(req.params.id), approve ? "active" : "rejected", note
   )).rows[0];
   if (!user) throw httpError(409, "This request was already handled");
   await audit({
-    actor: req.admin, action: approve ? "role.approved" : "role.rejected",
-    targetType: "user", targetId: user.id, details: { user: user.name, role: user.requested_role, note },
+    actor: req.admin, action: approve ? "partner.approved" : "partner.rejected",
+    targetType: "user", targetId: user.id, details: { user: user.name, role: user.role, org_name: user.org_name, note },
   });
-  res.json(user);
+  res.json(publicUser(user));
+});
+
+// ---- conturi ----------------------------------------------------------------------------
+router.get("/users", async (req, res) => {
+  const q = req.query.q ? `%${String(req.query.q).slice(0, 40)}%` : null;
+  const role = ["attendee", "organizer", "sponsor"].includes(req.query.role) ? req.query.role : null;
+  res.json(await all(
+    `SELECT id, name, role, org_name, status, contact, must_change_password, created_at, last_login_at, review_note,
+            (password_hash IS NOT NULL) AS has_password,
+            (SELECT COUNT(*) FROM events e WHERE e.organizer_id = u.id) AS events,
+            (SELECT COALESCE(SUM(points_awarded), 0) FROM submissions s WHERE s.user_id = u.id) AS points
+     FROM users u
+     WHERE role != 'admin' AND ($1::text IS NULL OR name ILIKE $1 OR org_name ILIKE $1) AND ($2::text IS NULL OR role = $2)
+     ORDER BY (status = 'pending') DESC, (role IN ('organizer', 'sponsor')) DESC, created_at DESC
+     LIMIT 300`, q, role
+  ));
+});
+
+/** Adminul creează un cont de partener; parola generată se afișează o singură dată. */
+router.post("/users", async (req, res) => {
+  const name = validateName(req.body?.name);
+  const role = req.body?.role;
+  if (!STAFF.includes(role)) throw httpError(400, "Role must be organizer or sponsor");
+  const org = String(req.body?.org_name ?? "").trim().slice(0, 80) || null;
+  const contact = String(req.body?.contact ?? "").trim().slice(0, 120) || null;
+  if (await get("SELECT 1 FROM users WHERE lower(name) = lower($1)", name)) throw httpError(409, "That name is taken");
+  const password = generatePassword();
+  const user = (await run(
+    `INSERT INTO users (name, role, org_name, contact, status, password_hash, must_change_password, reviewed_at)
+     VALUES ($1, $2, $3, $4, 'active', $5, true, now()) ON CONFLICT (name) DO NOTHING RETURNING *`,
+    name, role, org, contact, await hashPassword(password)
+  )).rows[0];
+  if (!user) throw httpError(409, "That name is taken");
+  await audit({ actor: req.admin, action: "account.created", targetType: "user", targetId: user.id, details: { user: name, role, org_name: org } });
+  res.json({ user: publicUser(user), password });
+});
+
+/** Parolă nouă generată; utilizatorul e deconectat peste tot și o schimbă la primul login. */
+router.post("/users/:id/reset-password", async (req, res) => {
+  const u = await managedUser(req.params.id);
+  const password = generatePassword();
+  await run("UPDATE users SET password_hash = $2, must_change_password = true WHERE id = $1", u.id, await hashPassword(password));
+  await endAllSessions(u.id);
+  await audit({ actor: req.admin, action: "account.password_reset", targetType: "user", targetId: u.id, details: { user: u.name } });
+  res.json({ password });
+});
+
+router.post("/users/:id/status", async (req, res) => {
+  const status = req.body?.status;
+  if (!["active", "disabled"].includes(status)) throw httpError(400, "status must be active or disabled");
+  const u = await managedUser(req.params.id);
+  if (u.status === "pending") throw httpError(409, "Approve or reject the request first");
+  const user = (await run("UPDATE users SET status = $2 WHERE id = $1 RETURNING *", u.id, status)).rows[0];
+  if (status === "disabled") await endAllSessions(u.id);
+  await audit({
+    actor: req.admin, action: status === "disabled" ? "account.disabled" : "account.enabled",
+    targetType: "user", targetId: u.id, details: { user: u.name },
+  });
+  res.json(publicUser(user));
+});
+
+/** Schimbă rolul cuiva (ex. retrage drepturile de organizator). */
+router.post("/users/:id/role", async (req, res) => {
+  const role = req.body?.role;
+  if (!["attendee", "organizer", "sponsor"].includes(role)) throw httpError(400, "role must be attendee, organizer or sponsor");
+  const before = await managedUser(req.params.id);
+  const user = (await run("UPDATE users SET role = $2 WHERE id = $1 RETURNING *", before.id, role)).rows[0];
+  await endAllSessions(before.id); // rolul nou se aplică de la următorul login, în portalul potrivit
+  await audit({
+    actor: req.admin, action: "role.changed", targetType: "user", targetId: user.id,
+    details: { user: user.name, from: before.role, to: role },
+  });
+  res.json(publicUser(user));
 });
 
 // ---- festivaluri ---------------------------------------------------------------------
@@ -101,7 +173,7 @@ router.post("/events", async (req, res) => {
   const f = parseEventBody(req.body);
   const organizerId = req.body.organizer_id ? Number(req.body.organizer_id) : null;
   if (organizerId && !(await get("SELECT 1 FROM users WHERE id = $1 AND role = 'organizer'", organizerId)))
-    throw httpError(400, "organizer_id must be an approved organizer");
+    throw httpError(400, "organizer_id must be an organizer");
   const { rows } = await run(
     `INSERT INTO events (name, kind, description, venue, lat, lng, starts_at, ends_at, emoji, organizer_id, status, reviewed_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'approved', now()) RETURNING *`,
@@ -176,34 +248,6 @@ router.post("/submissions/:id", async (req, res) => {
   res.json(updated);
 });
 
-// ---- utilizatori cu roluri speciale -----------------------------------------------------
-router.get("/users", async (_req, res) => {
-  res.json(await all(
-    `SELECT id, name, role, org_name, requested_role, role_status, role_note, role_requested_at, created_at,
-            (SELECT COUNT(*) FROM events e WHERE e.organizer_id = u.id) AS events
-     FROM users u WHERE role IN ('organizer', 'sponsor') OR role_status IS NOT NULL
-     ORDER BY role_status = 'pending' DESC, role, name`
-  ));
-});
-
-/** Schimbă rolul cuiva (ex. retrage drepturile de organizator). */
-router.post("/users/:id/role", async (req, res) => {
-  const role = req.body?.role;
-  if (!["attendee", "organizer", "sponsor"].includes(role)) throw httpError(400, "role must be attendee, organizer or sponsor");
-  const before = await get("SELECT * FROM users WHERE id = $1", intId(req.params.id));
-  if (!before) throw httpError(404, "User not found");
-  if (before.role === "admin") throw httpError(403, "The admin account can't be changed here");
-  const user = (await run(
-    `UPDATE users SET role = $2, role_status = CASE WHEN $2 = 'attendee' THEN role_status ELSE 'approved' END
-     WHERE id = $1 RETURNING *`, before.id, role
-  )).rows[0];
-  await audit({
-    actor: req.admin, action: "role.changed", targetType: "user", targetId: user.id,
-    details: { user: user.name, from: before.role, to: role },
-  });
-  res.json(user);
-});
-
 // ---- jurnalul ------------------------------------------------------------------------
 router.get("/log", async (req, res) => {
   const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 50));
@@ -212,15 +256,17 @@ router.get("/log", async (req, res) => {
   const actorType = req.query.actor_type ? String(req.query.actor_type) : null;
   const eventId = req.query.event_id ? Number(req.query.event_id) : null;
   const q = req.query.q ? `%${String(req.query.q).slice(0, 60)}%` : null;
+  // Filtrul „Accounts” acoperă mai multe prefixe.
+  const prefixes = action === "accounts" ? ["auth.", "account.", "partner.", "role.", "user.", "admin."] : action ? [action] : null;
   res.json(await all(
     `SELECT l.*, e.name AS event_name FROM audit_log l LEFT JOIN events e ON e.id = l.event_id
      WHERE ($1::bigint IS NULL OR l.id < $1)
-       AND ($2::text IS NULL OR l.action LIKE $2 || '%')
+       AND ($2::text[] IS NULL OR l.action LIKE ANY (SELECT p || '%' FROM unnest($2::text[]) AS p))
        AND ($3::text IS NULL OR l.actor_type = $3)
        AND ($4::int IS NULL OR l.event_id = $4)
        AND ($5::text IS NULL OR l.actor_name ILIKE $5 OR l.details::text ILIKE $5)
      ORDER BY l.id DESC LIMIT $6`,
-    before, action, actorType, eventId, q, limit
+    before, prefixes, actorType, eventId, q, limit
   ));
 });
 

@@ -23,8 +23,8 @@ Documentul ăsta descrie ce s-a schimbat în proiect, de ce, și pașii pe care 
 | Două login-uri simultane cu același nume puteau da eroare | ✅ `INSERT ... ON CONFLICT DO NOTHING` |
 | La `/api/events/:id`, statisticile se calculau cu 2 interogări pentru fiecare provocare (N+1) | ✅ O singură interogare cu subselecții |
 | Terminații de linie amestecate Windows/Linux (CRLF/LF) | ✅ Adăugat `.gitattributes` |
-| **Lipsea sursa interfeței (`client/src/`)** | ✅ Rescrisă ulterior în React, din build-ul existent. Noul build e identic vizual: 26 de ecrane comparate pixel cu pixel. Vezi `client/README.md`. |
-| Autentificare doar cu nume, fără parolă | ❌ Acceptabil pentru demo |
+| **Lipsea sursa interfeței (`client/src/`)** | ✅ Rescrisă ulterior în React și apoi refăcută complet, cu design animat, conturi cu parolă, portal de parteneri și consolă de admin. Vezi `client/README.md`. |
+| Autentificare doar cu nume, fără parolă | ✅ Rezolvat ulterior: conturi cu parolă și sesiuni cookie de 30 de zile (vezi `README.md` → „Conturi și sesiuni”). |
 
 ---
 

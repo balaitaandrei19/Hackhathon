@@ -1,56 +1,43 @@
-import { useEffect, useState } from "react";
-import { api, userStore } from "./api.js";
-import EventView from "./components/EventView.jsx";
-import Home from "./components/Home.jsx";
-import Login from "./components/Login.jsx";
+import { lazy, Suspense } from "react";
+import { AuthProvider, useAuth } from "./auth.jsx";
+import { usePath } from "./router.jsx";
+import { Aurora, Splash } from "./ui/bits.jsx";
+import { ToastProvider } from "./ui/Toasts.jsx";
+import { ForcePasswordChange } from "./ui/ChangePassword.jsx";
+import FanApp from "./app/FanApp.jsx";
+
+// Portalul partenerilor și consola adminului se încarcă doar când e nevoie de ele.
+const PartnersApp = lazy(() => import("./partners/PartnersApp.jsx"));
+const AdminApp = lazy(() => import("./admin/AdminApp.jsx"));
 
 /**
- * Rădăcina aplicației: login → lista de evenimente → ecranul unui eveniment.
- * Link-uri directe: `/?as=<nume>&event=<id>&tab=map|quests|hype|rank|me`.
+ * Trei zone, o singură aplicație:
+ *   /          aplicația pentru fani (login / înregistrare, evenimente, hartă, provocări)
+ *   /partners  portalul organizatorilor și sponsorilor (login separat, cerere de cont)
+ *   /admin     consola adminului
+ * Sesiunea (cookie) e comună: cine s-a logat o dată intră direct în cont data viitoare.
  */
 export default function App() {
-  const [user, setUser] = useState(userStore.get());
-  const [eventId, setEventId] = useState(() => Number(new URLSearchParams(location.search).get("event")) || null);
-  const [aiOn, setAiOn] = useState(null);
-
-  // ?as=<nume> intră automat cu acel cont (util pentru demo și teste).
-  useEffect(() => {
-    const as = new URLSearchParams(location.search).get("as");
-    if (as && as !== user?.name) {
-      api.post("/api/login", { name: as }).then((u) => {
-        userStore.set(u);
-        setUser(u);
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    api.get("/api/config").then((c) => setAiOn(c.ai)).catch(() => {});
-  }, []);
-
-  // Evenimentul deschis rămâne în URL, ca pagina să poată fi reîncărcată sau trimisă cuiva.
-  useEffect(() => {
-    const url = new URL(location.href);
-    eventId ? url.searchParams.set("event", eventId) : url.searchParams.delete("event");
-    history.replaceState(null, "", url);
-  }, [eventId]);
-
-  const login = (u) => {
-    userStore.set(u);
-    setUser(u);
-  };
-
-  if (!user) return <Login onLogin={login} />;
-  if (eventId) return <EventView eventId={eventId} user={user} aiOn={aiOn} onBack={() => setEventId(null)} />;
   return (
-    <Home
-      user={user}
-      aiOn={aiOn}
-      onOpen={setEventId}
-      onLogout={() => {
-        userStore.clear();
-        setUser(null);
-      }}
-    />
+    <AuthProvider>
+      <ToastProvider>
+        <Aurora />
+        <Routes />
+      </ToastProvider>
+    </AuthProvider>
+  );
+}
+
+function Routes() {
+  const path = usePath();
+  const { user } = useAuth();
+
+  if (user === undefined) return <Splash />; // verificăm sesiunea
+  if (user?.must_change_password) return <ForcePasswordChange />;
+
+  return (
+    <Suspense fallback={<Splash />}>
+      {path.startsWith("/admin") ? <AdminApp /> : path.startsWith("/partners") ? <PartnersApp /> : <FanApp />}
+    </Suspense>
   );
 }

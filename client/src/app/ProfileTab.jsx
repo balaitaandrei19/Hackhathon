@@ -1,0 +1,93 @@
+import { useEffect, useState } from "react";
+import { api } from "../api.js";
+import { useAuth } from "../auth.jsx";
+import { levelOf, levelProgress, POINTS_PER_LEVEL } from "../constants.js";
+import { ChangePasswordForm } from "../ui/ChangePassword.jsx";
+import { CountUp, Skeleton, stagger } from "../ui/bits.jsx";
+
+/** Tab-ul „Me”: nivelul, recompensele, pozele trimise la acest eveniment și contul. */
+export default function ProfileTab({ eventId }) {
+  const { user, logout } = useAuth();
+  const [me, setMe] = useState(null);
+  const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    api.get("/api/me").then(setMe).catch((e) => setError(e.message));
+  }, []);
+
+  if (error) return <div className="scroll-pane"><div className="error">{error}</div></div>;
+  if (!me) return <div className="scroll-pane stack"><Skeleton h={90} /><Skeleton h={120} /><Skeleton h={80} /></div>;
+
+  const level = levelOf(me.points);
+  const here = me.completed.filter((s) => s.event_id === eventId);
+
+  return (
+    <div className="scroll-pane">
+      <div className="profile-head card glow">
+        <div className="avatar big">{user.name[0].toUpperCase()}</div>
+        <div className="grow">
+          <h2>{user.name}</h2>
+          <div className="row wrap small">
+            <span className={`pill ${user.role}`}>{user.role}</span>
+            {user.org_name && <span className="muted">{user.org_name}</span>}
+          </div>
+        </div>
+        <div className="level-badge"><small>LVL</small><b>{level}</b></div>
+      </div>
+
+      <div className="level card flat">
+        <div className="row spread">
+          <b>Level {level}</b>
+          <span><b><CountUp value={me.points} /></b> pts total</span>
+        </div>
+        <div className="xp-bar big"><i style={{ width: `${levelProgress(me.points)}%` }} /></div>
+        <small className="muted">{POINTS_PER_LEVEL - (me.points % POINTS_PER_LEVEL)} pts to level {level + 1}</small>
+      </div>
+
+      <h3 className="section-title">🎁 Rewards wallet</h3>
+      {me.rewards.length === 0 && <div className="muted small">Complete official or sponsored quests with a 🎁 to unlock rewards.</div>}
+      <div className="stack stagger">
+        {me.rewards.map((r, i) => (
+          <div key={r.id} className="reward-ticket" style={stagger(i)}>
+            <div>
+              <b>{r.reward}</b>
+              <div className="muted small">{r.title} · {r.event_name}</div>
+            </div>
+            <code>QM-{String(r.id).padStart(5, "0")}</code>
+          </div>
+        ))}
+      </div>
+
+      <h3 className="section-title">Your quests here</h3>
+      {here.length === 0 && <div className="muted small">No submissions yet.</div>}
+      <div className="history stagger">
+        {here.map((s, i) => (
+          <div key={s.id} className={`hist ${s.status}`} style={stagger(i)}>
+            {s.image_path && <img src={s.image_path} alt="" />}
+            <div className="grow">
+              <b>{s.title}</b>
+              <div className="small">
+                {s.status === "approved" ? `✅ +${s.points_awarded}` : s.status === "pending_review" ? "⏳ in review" : "❌ rejected"}
+              </div>
+              <div className="muted small">{s.reason}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <h3 className="section-title">Account</h3>
+      <div className="card flat stack">
+        <div className="row spread">
+          <span className="small muted">Signed in on this device. You'll stay signed in for 30 days.</span>
+        </div>
+        {showPassword ? (
+          <ChangePasswordForm onDone={() => setShowPassword(false)} />
+        ) : (
+          <button className="btn ghost" onClick={() => setShowPassword(true)}>🔒 Change password</button>
+        )}
+        <button className="btn danger" onClick={logout}>⎋ Sign out</button>
+      </div>
+    </div>
+  );
+}
