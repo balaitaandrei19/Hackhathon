@@ -178,9 +178,41 @@ button.chip:active { transform: scale(.95); }
 .distance-ring span { position: relative; font-size: 18px; }
 .ok { color: var(--lime); }
 .far { color: var(--orange); }
-.btn.capture { --h: 64px; border-radius: 20px; border: 2px dashed #5ef4ff66; background: #5ef4ff0d; color: var(--cyan); font-size: 16px; }
-.btn.capture:hover { background: #5ef4ff1a; border-color: var(--cyan); }
-.capture-ico { font-size: 24px; animation: bob 2s ease-in-out infinite; }
+.quest-sheet > .quest-tags { padding-right: 44px; } /* să nu intre sub butonul ✕ */
+
+/* Butonul principal al aplicației: plin, cu gradient, mereu vizibil (lipit de marginea de jos a panoului
+   când conținutul e lung). În zonă pulsează și are o dâră de lumină; departe e la fel de vizibil, dar calm. */
+.capture-dock {
+  position: sticky; bottom: calc(-24px - var(--safe-b)); z-index: 2;
+  margin: -4px -20px; padding: 12px 20px calc(14px + var(--safe-b));
+  background: linear-gradient(180deg, #140c2700, #140c27f2 30%);
+}
+.btn.capture {
+  --h: 72px; width: 100%; justify-content: flex-start; gap: 14px; padding: 0 20px 0 10px;
+  border: 0; border-radius: 22px; background: var(--grad); color: #120624;
+  white-space: normal; text-align: left;
+  box-shadow: 0 12px 36px #ff3df255, inset 0 1px 0 #ffffff66;
+}
+.btn.capture:hover { background: var(--grad); box-shadow: 0 14px 44px #ff3df288, inset 0 1px 0 #ffffff66; }
+.btn.capture::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, #ffffff70 50%, transparent 65%);
+  transform: translateX(-130%);
+}
+.btn.capture.ready { --glow: #ff3df2cc; animation: glow-pulse 2.4s ease-in-out infinite; }
+.btn.capture.ready::after { animation: capture-shine 3.2s ease-in-out infinite 1s; }
+@keyframes capture-shine { 55%, 100% { transform: translateX(130%); } }
+.capture-ico {
+  width: 52px; height: 52px; flex-shrink: 0; display: grid; place-items: center;
+  border-radius: 16px; background: #120624; font-size: 26px;
+  box-shadow: inset 0 0 0 1px #ffffff26, 0 4px 14px #12062466;
+}
+.btn.capture.ready .capture-ico { animation: bob 2s ease-in-out infinite; }
+.capture-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; line-height: 1.15; }
+.capture-text b { font-family: var(--display); font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
+.capture-text small { font-size: 13px; font-weight: 600; opacity: .72; }
+.capture-go { margin-left: auto; font-size: 22px; font-weight: 800; transition: transform .2s var(--spring); }
+.btn.capture:hover .capture-go { transform: translateX(4px); }
 .photo-preview { position: relative; border-radius: 20px; overflow: hidden; border: 1px solid var(--line2); animation: pop .45s var(--spring); }
 .photo-preview img { width: 100%; max-height: 320px; object-fit: cover; }
 .photo-preview.scanning img { filter: saturate(.6) brightness(.8); }
