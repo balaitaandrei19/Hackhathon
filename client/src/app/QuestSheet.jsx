@@ -155,9 +155,20 @@ export default function QuestSheet({ quest, ev, geo, aiOn, onClose, onDone, onDe
               )}
             </div>
           ) : (
-            <button className="btn capture" onClick={() => fileInput.current.click()}>
-              <span className="capture-ico">📷</span> Snap proof photo
-            </button>
+            <div className="capture-dock">
+              <button className={`btn capture ${inRange ? "ready" : ""}`} onClick={() => fileInput.current.click()}>
+                <span className="capture-ico" aria-hidden="true">📷</span>
+                <span className="capture-text">
+                  <b>Snap proof photo</b>
+                  <small>
+                    {inRange ? `+${quest.points} pts · you're in the zone`
+                      : distance == null ? "Waiting for your location…"
+                      : `${formatDistance(distance)} away · get closer first`}
+                  </small>
+                </span>
+                <span className="capture-go" aria-hidden="true">→</span>
+              </button>
+            </div>
           )}
           {preview && !busy && !result && (
             <div className="row">
